@@ -56,6 +56,10 @@ class WebPreviewTests(unittest.TestCase):
                     assert not frame.any(), 'Browser labels must not be baked into camera pixels'
                     assert metadata['boxes'][0]['bbox'] == [20, 30, 40, 50]
                     assert metadata['boxes'][0]['selected']
+                    assert metadata['frame_id'] == 1
+                    assert metadata['boxes'][0]['source'] == 'face'
+                    assert metadata['events'] == []
+                    assert 'roi' in metadata['modules']
                 self.frame_shapes.append(frame.shape[:2])
 
             def close(self):

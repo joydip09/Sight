@@ -20,14 +20,16 @@ Development laptop, December 21, 2026: RTX 4050 Laptop GPU (6,141 MiB VRAM), 15 
 - **Responsiveness:** compare against the same input and lighting. Record capture and processing FPS, median and p95 frame age, dropped frames, peak VRAM/RAM, disk growth and task accuracy. Keep the preview responsive even when a slow job fails. Never trade accuracy for speed without reporting the difference.
 - **Privacy:** keep inference local. New memory, microphone, recording and automation features are opt-in. Keep camera data, embeddings, weights and training artifacts out of Git. Test with temporary output directories.
 
-## 1. Foundation — next up
+## 1. Foundation
 
-- [ ] Record a repeatable baseline for capture only, face tracking, ROI and smoking mode. Add a short replay test independent of webcam FPS.
-- [ ] Define a scene record: frame ID, monotonic timestamp, image dimensions, source module, track IDs, geometry, scores and events. Specify coordinates, expiry and how to handle late results.
-- [ ] Give modules a common interface for loading, processing, reporting health and releasing resources. Adapt existing detectors first; preserve current configs, thresholds, event behavior and annotated snapshots.
-- [ ] Add a monitor-first startup profile and independent feature switches. Keep smoking cues selectable without loading their model when disabled. Respect existing saved choices.
-- [ ] Schedule modules at independent rates with bounded queues, cancellation and a latest-frame policy. Keep slow work off the capture and UI paths.
-- [ ] Show per-module time, actual inference provider, memory use and fallback reasons. Add camera resolution/FPS selection with requested versus measured values.
+[Phase report and test commands](docs/phase-01-foundation.md) · [Development log](docs/README.md)
+
+- [x] Record a repeatable baseline for capture only, face tracking, ROI and smoking mode. Add a short replay test independent of webcam FPS.
+- [x] Define a scene record: frame ID, monotonic timestamp, image dimensions, source module, track IDs, geometry, scores and events. Specify coordinates, expiry and how to handle late results.
+- [x] Give modules a common interface for loading, processing, reporting health and releasing resources. Adapt existing detectors first; preserve current configs, thresholds, event behavior and annotated snapshots.
+- [x] Add a monitor-first startup profile and independent feature switches. Keep smoking cues selectable without loading their model when disabled. Respect existing saved choices.
+- [x] Schedule modules at independent rates with bounded queues, cancellation and a latest-frame policy. Keep slow work off the capture and UI paths.
+- [x] Show per-module time, actual inference provider, memory use and fallback reasons. Add camera resolution/FPS selection with requested versus measured values.
 - [ ] Verify repeated toggles, camera loss, missing weights, CPU-only operation and a 30-minute session without growing queues or stale overlays.
 
 **Exit check:** enable and disable a detector during a live session without restarting the camera or losing the selected ROI. Compare against the baseline before adding more models.

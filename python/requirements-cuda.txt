@@ -4,6 +4,7 @@ torch==2.15.0+cu132
 torchvision==0.29.2+cu132
 onnxruntime-gpu==1.32.0
 nvidia-curand==10.4.2.66
+nvidia-ml-py==13.620.70
 opencv-python==4.10.0.84
 opencv-contrib-python==4.10.0.84
 numpy>=1.24

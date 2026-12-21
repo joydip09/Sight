@@ -2,7 +2,7 @@
 
 Sight is a local computer vision workspace for a webcam and a browser. Today you can track faces, select a region to follow, inspect live overlays and save snapshots. Smoking cue detection is optional; a flag is a prompt to review the scene, not proof of smoking.
 
-The goal is to let gestures, object search, spatial views and a local assistant work together on the same scene. See the [development roadmap](TODO.md) for planned experiments and hardware limits. This README covers what works today.
+The goal is to let gestures, object search, spatial views and a local assistant work together on the same scene. See the [roadmap](TODO.md) for planned work and the [phase reports](docs/README.md) for implementation notes, measurements and limitations.
 
 Peekaboo was the stepping stone for Sight’s face tracking and live feedback.
 
@@ -16,8 +16,8 @@ From the project directory, with the Python environment and models in place:
 
 Open `http://127.0.0.1:8765/` if the browser doesn’t open automatically. Use `./sight --port 8766` to change ports.
 
-1. Open **Settings** to choose the camera index, startup mode and model paths. Camera `0` is the default. Choose **face** for tracking only or **smoking** for cue detection. **Start camera** saves the settings and starts the preview.
-2. Under **Live controls**, adjust the confidence threshold, required hits, cooldown, overlays or automatic snapshots. Choose **Apply changes** for this session. The confidence threshold filters detections; it does not set the probability that someone is smoking.
+1. In **Settings**, select the camera index, requested width, height, FPS and startup profile. **Monitor** runs the camera and optional manual ROI without loading detection models. **Face** adds tracking; **Smoking** adds cues near faces. Missing profiles default to Monitor. An explicit `mode` in `config.yaml` wins, including the existing smoking setting. **Start camera** saves settings and opens the preview.
+2. Under **Live controls**, toggle features and choose **Apply changes** without restarting the camera. Smoking cues require face tracking. Turning off face tracking switches both off; a selected ROI stays active. Pause keeps the smoking model loaded; disabling it releases the detector. Confidence filters detections, not the probability that someone is smoking.
 3. Choose **Select ROI** and drag over an object to track it. **Next target** cycles between detections and the tracked region. **Clear ROI** releases the region. Use the expand icon for full screen.
 4. Choose **Stop camera** before closing the browser. Closing a tab alone does not release the webcam. Press Ctrl+C in the terminal to exit the dashboard.
 
@@ -47,7 +47,8 @@ The smoking model prefers CUDA and retries initialization on CPU if necessary. C
 ## Performance and troubleshooting
 
 - If the preview says **Waiting for camera**, close other webcam apps and check the camera index and device permissions.
-- The reader requests 640 × 480 at 30 FPS and keeps the latest frame. Actual capture rate depends on the webcam and lighting. Dropped frames count replacements of unread frames, not failed detections.
+- Capture defaults to 640 × 480 at 30 FPS. Compare the requested and measured format below the preview. Dropped frames count unread frames replaced by newer ones, not failed detections.
+- **Module status** shows each provider and last processing time, process RAM and device-wide GPU memory when available. **Diagnostics** includes fallback reasons, busy skips and expired results. See [Phase 1](docs/phase-01-foundation.md) for the replay and soak commands.
 - Frame age starts when OpenCV returns a frame and ends after processing. It excludes sensor exposure, network transfer and browser drawing. Both detector intervals default to one frame.
 - For the native OpenCV preview, run `python/.venv/bin/python python/detection_pipeline.py --camera 0`. Keys: `r` select ROI, `x` clear, `t` cycle targets, `h` history, `q` quit.
 

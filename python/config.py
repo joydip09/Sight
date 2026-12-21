@@ -14,11 +14,14 @@ import yaml
 class StreamConfig:
     index: int = 0
     reconnect_delay: float = 1.0
+    width: int = 640
+    height: int = 480
+    fps: int = 30
 
 
 @dataclass(frozen=True)
 class PipelineConfig:
-    mode: str = "smoking"
+    mode: str = "monitor"
     face_backend: str = "haar"
     yunet_model: str = "models/face_detection_yunet_2023mar.onnx"
     smoking_model: str | None = "models/best.onnx"
@@ -90,8 +93,8 @@ def load_config(path: str | Path = "config.yaml") -> PipelineConfig:
     models = _section(raw, "models")
     intervals = _section(raw, "intervals")
     snapshots = _section(raw, "snapshots")
-    mode = _required_string(raw.get("mode", "smoking"), "mode")
-    if mode not in {"face", "smoking"}:
+    mode = _required_string(raw.get("mode", "monitor"), "mode")
+    if mode not in {"monitor", "face", "smoking"}:
         raise ValueError(f"Configuration value 'mode' is unsupported: {mode}")
     face_backend = _required_string(models.get("face_backend", "haar"), "models.face_backend")
     if face_backend not in {"haar", "yunet"}:
@@ -104,6 +107,12 @@ def load_config(path: str | Path = "config.yaml") -> PipelineConfig:
     smoking_model = models.get("smoking_model", "models/best.onnx")
     if smoking_model is not None:
         smoking_model = _required_string(smoking_model, "models.smoking_model")
+    camera = {}
+    for name, default, limit in [('width', 640, 3840), ('height', 480, 2160), ('fps', 30, 240)]:
+        value = stream.get(name, default)
+        if type(value) is not int or not 1 <= value <= limit:
+            raise ValueError(f'stream.{name} must be an integer from 1 to {limit}')
+        camera[name] = value
     return PipelineConfig(
         mode=mode,
         face_backend=face_backend,
@@ -127,6 +136,7 @@ def load_config(path: str | Path = "config.yaml") -> PipelineConfig:
         ),
         stream=StreamConfig(
             index=index,
+            **camera,
             reconnect_delay=_number(
                 stream.get("reconnect_delay", 1.0), "stream.reconnect_delay", minimum=0,
             ),

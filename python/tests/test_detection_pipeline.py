@@ -14,8 +14,8 @@ class DetectionPipelineTests(unittest.TestCase):
     def test_relative_offset_uses_frame_center(self):
         self.assertEqual(relative_offset((640, 480), (400, 300)), (80, 60))
 
-    def test_only_face_and_smoking_modes_are_available(self):
-        self.assertEqual([m.value for m in Mode], ["face", "smoking"])
+    def test_profiles_preserve_legacy_trackbar_indices(self):
+        self.assertEqual([m.value for m in Mode], ["face", "smoking", "monitor"])
 
     def test_detection_center_is_integer(self):
         detection = Detection("face", 0.83, (10, 20, 31, 41))
@@ -33,7 +33,7 @@ class DetectionPipelineTests(unittest.TestCase):
 
     def test_control_state_defaults_are_safe(self):
         state = ControlState()
-        self.assertEqual(state.mode, Mode.SMOKING)
+        self.assertEqual(state.mode, Mode.MONITOR)
         self.assertTrue(state.overlays)
         self.assertFalse(state.save_snapshot)
 

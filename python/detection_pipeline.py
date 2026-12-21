@@ -23,6 +23,7 @@ try:
     from .detection_types import Detection, TrackingStatus as TrackingStatus
     from .detectors import FaceDetector
     from .camera import CameraStream
+    from .foundation import Module, Resources, Scene
     from .config import load_config
     from .event_history import SmokingEventHistory
     from .rendering import (
@@ -37,6 +38,7 @@ except ImportError:  # Allow: python python/detection_pipeline.py
     from detection_types import Detection, TrackingStatus as TrackingStatus
     from detectors import FaceDetector
     from camera import CameraStream
+    from foundation import Module, Resources, Scene
     from config import load_config
     from event_history import SmokingEventHistory
     from rendering import (
@@ -52,11 +54,12 @@ except ImportError:  # Allow: python python/detection_pipeline.py
 class Mode(str, Enum):
     FACE = "face"
     SMOKING = "smoking"
+    MONITOR = 'monitor'
 
 
 @dataclass
 class ControlState:
-    mode: Mode = Mode.SMOKING
+    mode: Mode = Mode.MONITOR
     smoking_confidence: float = 0.55
     overlays: bool = True
     save_snapshot: bool = False
@@ -139,13 +142,16 @@ class DetectionPipeline:
         face_detection_interval: int = 1,
         smoking_detection_interval: int = 1,
     ) -> None:
-        self.face_detector = face_detector or FaceDetector(
-            backend=face_backend, yunet_model=yunet_model
-        )
+        self.face_lane = Module('face', lambda: face_detector or FaceDetector(
+            backend=face_backend, yunet_model=yunet_model), lambda obj, image: obj.detect(image),
+            interval=max(1, int(face_detection_interval)))
+        self.smoke_lane = Module('smoking', self._new_smoking_detector,
+                                 lambda obj, *args, **kw: obj.update(*args, **kw),
+                                 interval=max(1, int(smoking_detection_interval)))
+        self.live = False
         self.face_tracker = FaceTrackManager()
         self.smoking_model = smoking_model
         self.smoking_confidence = smoking_confidence
-        self.smoking_detector = None
         self.last_smoking_result = None
         self.smoking_enabled = True
         self.smoking_paused = False
@@ -180,22 +186,42 @@ class DetectionPipeline:
             self.smoking_detector.reset_smoking_flag()
         self.last_smoking_result = None
 
-    def _get_smoking_detector(self):
-        if self.smoking_detector is None:
-            try:
-                from .smoking_detector import SmokingDetector
-            except ImportError:
-                from smoking_detector import SmokingDetector
+    @property
+    def face_detector(self):
+        return self.face_lane.instance
 
-            self.smoking_detector = SmokingDetector(
-                self.smoking_model, confidence=self.smoking_confidence
-            )
+    @property
+    def smoking_detector(self):
+        return self.smoke_lane.instance
+
+    def _new_smoking_detector(self):
+        try:
+            from .smoking_detector import SmokingDetector
+        except ImportError:
+            from smoking_detector import SmokingDetector
+        return SmokingDetector(self.smoking_model, confidence=self.smoking_confidence)
+
+    def _get_smoking_detector(self):
+        self.smoke_lane.load(block=not self.live)
         return self.smoking_detector
 
+    def health(self):
+        return {lane.name: lane.health() for lane in (self.face_lane, self.smoke_lane)}
+
+    def reset_scene(self):
+        self.face_tracker = FaceTrackManager()
+        self._last_faces = self.last_smoking_result = None
+        self.smoke_lane.release()
+        self.face_lane.release()
+
+    def close(self):
+        self.face_lane.close()
+        self.smoke_lane.close()
+
     def _tracked_faces(self, frame: np.ndarray) -> list[Detection]:
-        if self._last_faces is None or (self._frame_index - 1) % self.face_detection_interval == 0:
+        if self._last_faces is None or self.face_lane.due(self._frame_index):
             try:
-                raw_faces = self.face_detector.detect(frame)
+                raw_faces = self.face_lane.process(frame) or []
             except Exception as error:
                 if not self._face_failure_reported:
                     warnings.warn(f"Face detector failed; tracking will continue: {error}", RuntimeWarning)
@@ -213,25 +239,45 @@ class DetectionPipeline:
         """Run face tracking and optional face-context smoking inference."""
         self._frame_index += 1
         detections: list[Detection] = []
-        if mode == Mode.FACE:
-            detections.extend(self._tracked_faces(frame))
+        if mode != Mode.SMOKING or not self.smoking_enabled:
+            self.smoke_lane.release()
+            self.last_smoking_result = None
+            if mode == Mode.MONITOR:
+                self.face_lane.release()
+                if self._last_faces is not None:
+                    self.face_tracker = FaceTrackManager()
+                    self._last_faces = None
+                return []
+            return self._tracked_faces(frame)
+        if self.smoking_paused:
+            self.last_smoking_result = None
+            return self._tracked_faces(frame)
         if mode == Mode.SMOKING:
-            smoking = self._get_smoking_detector()
             faces = self._tracked_faces(frame)
+            try:
+                smoking = self._get_smoking_detector()
+            except Exception as error:
+                self.smoke_lane.error = str(error)[:160]
+                self.last_smoking_result = None
+                return faces
+            if smoking is None:
+                self.last_smoking_result = None
+                return faces
+            smoking.confidence = self.smoking_confidence
             smoking.configure_debounce(
                 min_hits=self.smoking_min_hits,
                 clear_after_frames=self.smoking_clear_frames,
             )
-            if not self.smoking_enabled or self.smoking_paused:
-                self.last_smoking_result = None
-                return faces
             run_smoking_inference = (
                 not smoking.using_custom_model
-                or (self._frame_index - 1) % self.smoking_detection_interval == 0
+                or self.smoke_lane.due(self._frame_index)
                 or smoking.last_detections is None
             )
             try:
-                result = smoking.update(frame, faces, run_inference=run_smoking_inference)
+                result = self.smoke_lane.process(frame, faces, run_inference=run_smoking_inference)
+                if result is None:
+                    self.last_smoking_result = None
+                    return faces
             except Exception as error:
                 if not self._smoking_failure_reported:
                     warnings.warn(f"Smoking detector failed; smoking cues disabled: {error}", RuntimeWarning)
@@ -261,7 +307,7 @@ class ControlPanel:
         if not self.show_window:
             return
         cv2.namedWindow(self.WINDOW, cv2.WINDOW_NORMAL)
-        cv2.createTrackbar("Mode 0=face 1=smoking", self.WINDOW, list(Mode).index(state.mode), len(Mode) - 1, lambda _: None)
+        cv2.createTrackbar("Mode 0=face 1=smoking 2=monitor", self.WINDOW, list(Mode).index(state.mode), len(Mode) - 1, lambda _: None)
         cv2.createTrackbar("Smoking confidence %", self.WINDOW, int(state.smoking_confidence * 100), 99, lambda _: None)
         cv2.createTrackbar("Overlays 0/1", self.WINDOW, int(state.overlays), 1, lambda _: None)
         cv2.createTrackbar("Save snapshot", self.WINDOW, 0, 1, lambda _: None)
@@ -274,7 +320,7 @@ class ControlPanel:
 
     def apply_remote_command(self, command: dict[str, object]) -> None:
         trackbars = {
-            "mode": ("Mode 0=face 1=smoking", self.WINDOW),
+            "mode": ("Mode 0=face 1=smoking 2=monitor", self.WINDOW),
             "smoking_confidence": ("Smoking confidence %", self.WINDOW),
             "overlays": ("Overlays 0/1", self.WINDOW),
             "save_snapshot": ("Save snapshot", self.WINDOW),
@@ -357,7 +403,7 @@ class ControlPanel:
     def read(self) -> ControlState:
         if not self.show_window:
             return self.state
-        mode_index = cv2.getTrackbarPos("Mode 0=face 1=smoking", self.WINDOW)
+        mode_index = cv2.getTrackbarPos("Mode 0=face 1=smoking 2=monitor", self.WINDOW)
         smoking_confidence = max(
             0.01, cv2.getTrackbarPos("Smoking confidence %", self.WINDOW) / 100.0
         )
@@ -392,7 +438,7 @@ class ControlPanel:
 def run_preview(
     stream: CameraStream,
     pipeline: DetectionPipeline,
-    mode: Mode = Mode.SMOKING,
+    mode: Mode = Mode.MONITOR,
     snapshot_dir: Path = Path("snapshots"),
     remote_commands: Queue[dict[str, object]] | None = None,
     web_preview: bool = False,
@@ -402,7 +448,21 @@ def run_preview(
     window = "Sight | t:target h:history r:select ROI x:clear q/ESC:quit"
     state = ControlState(mode=mode, smoking_confidence=pipeline.smoking_confidence)
     controls = ControlPanel(state, show_window=not web_preview)
-    roi = RoiTracker()
+    roi_lane = Module('roi', RoiTracker, lambda obj, image: obj.update(image),
+                      budget=.15, preserve_state=True)
+    roi_lane.load()
+    roi = roi_lane.instance
+
+    def clear_roi():
+        nonlocal roi
+        # A native call can still be draining. Never mutate its tracker concurrently.
+        roi_lane.release()
+        roi = RoiTracker()
+        roi_lane.instance = roi
+
+    resources = Resources()
+    pipeline.live = True
+    lost = False
     preview_server: WebPreview | None = None
     history = SmokingEventHistory(snapshot_dir / "smoking_events.jsonl")
     history_visible = False
@@ -436,8 +496,16 @@ def run_preview(
             if packet is None:
                 _apply_remote_commands(controls, remote_commands)
                 state = controls.read()
+                if last_sequence >= 0 and not lost and time.monotonic() - last_received >= .65:
+                    lost = True
+                    clear_roi()
+                    if hasattr(pipeline, 'reset_scene'):
+                        pipeline.reset_scene()
+                    smoking_flags.clear()
+                    previous_quit_flag = False
+                    selected_target = None
                 if state.roi_clear:
-                    roi.clear()
+                    clear_roi()
                     state.roi_clear = False
                 if preview_server is not None:
                     # A single missed read at 10 FPS is not a camera disconnect.
@@ -465,15 +533,18 @@ def run_preview(
                     history_visible = not history_visible
                 continue
             last_sequence = packet.sequence
+            lost = False
             last_received = time.monotonic()
             last_frame_shape = packet.image.shape[:2]
             processing_start = time.monotonic()
             _apply_remote_commands(controls, remote_commands)
             state = controls.read()
             if state.roi_clear:
-                roi.clear()
+                clear_roi()
                 state.roi_clear = False
             if state.roi_selection is not None:
+                if roi_lane.future is not None:
+                    clear_roi()
                 _apply_roi_selection(state, roi, packet.image)
             pipeline.set_smoking_confidence(state.smoking_confidence)
             pipeline.configure_smoking(
@@ -501,9 +572,19 @@ def run_preview(
                     for face_id, value in smoking_flags.items()
                     if face_id in active_face_ids
                 }
-            if state.mode != Mode.SMOKING:
+            if state.mode != Mode.SMOKING or not state.smoking_enabled:
                 previous_quit_flag = False
-            roi_bbox, roi_status = roi.update(packet.image)
+                smoking_flags.clear()
+            roi_bbox, roi_status = None, TrackingStatus.LOST
+            if roi.active:
+                try:
+                    result = roi_lane.process(packet.image)
+                    if result is not None:
+                        roi_bbox, roi_status = result
+                except (RuntimeError, cv2.error) as error:
+                    print(f'roi_error={error}', flush=True)
+                    clear_roi()
+                    roi_lane.error = str(error)[:160]
 
             height, width = packet.image.shape[:2]
             target_points: dict[
@@ -570,7 +651,7 @@ def run_preview(
                 if pipeline.smoking_model else "OpenCV fallback"
             )
             status_lines = [
-                f"MODE {state.mode.value.upper()} | FACE {pipeline.face_detector.backend.upper()} "
+                f"MODE {state.mode.value.upper()} | FACE {getattr(pipeline.face_detector, 'backend', 'off').upper()} "
                 f"| SMOKE {smoking_model_name}",
                 f"STREAM ONLINE | age {age_ms:.0f}ms | reconnects {stats.reconnects}",
                 f"Capture {capture_fps:.1f} FPS | processing {fps:.1f} FPS | {last_processing_ms:.1f} ms",
@@ -631,11 +712,22 @@ def run_preview(
                 if roi_bbox is not None:
                     boxes.append({'label': 'roi', 'id': roi.tracker_id, 'status': roi_status.value,
                                   'bbox': list(map(int, roi_bbox)), 'selected': selected_target == roi_key})
+                events = [{'source': 'smoking', 'face_id': s.face_id,
+                           'transition': 'started' if s.smoking_flag else 'cleared'} for s, _ in state_changes]
+                scene = Scene.from_packet(packet, boxes, events)
+                modules = pipeline.health() if hasattr(pipeline, 'health') else {}
+                modules['roi'] = roi_lane.health()
+                if not roi.active:
+                    modules['roi'].update(provider='off', ms=0)
+                if not scene.valid(packet.sequence, time.monotonic()):
+                    continue
                 preview_server.publish(packet.image, {
-                    'boxes': boxes, 'overlays': state.overlays, 'flag': smoking_flag,
-                    'state': smoking_status if state.mode == Mode.SMOKING else 'FACE TRACKING',
+                    **vars(scene), 'modules': modules, 'resources': resources.sample(),
+                    'requested': getattr(stream, 'requested', None), 'age_ms': round(age_ms, 2),
+                    'overlays': state.overlays, 'flag': smoking_flag,
+                    'state': smoking_status if state.mode == Mode.SMOKING else state.mode.value.upper(),
                     'faces': sum(d.label == 'face' for d in detections),
-                    'backend': pipeline.face_detector.backend, 'model': smoking_model_name,
+                    'backend': getattr(pipeline.face_detector, 'backend', 'off'), 'model': smoking_model_name,
                     'details': [line for line in status_lines if line.startswith('Face ')],
                 })
             else:
@@ -737,12 +829,18 @@ def run_preview(
                     current = target_keys.index(selected_target) if selected_target in target_keys else -1
                     selected_target = target_keys[(current + 1) % len(target_keys)]
                 if key == ord("r"):
+                    if roi_lane.future is not None:
+                        clear_roi()
                     roi.select(packet.image, window)
                 elif key == ord("x"):
-                    roi.clear()
+                    clear_roi()
     finally:
         try:
             stream.stop()
+            roi_lane.close()
+            resources.close()
+            if hasattr(pipeline, 'close'):
+                pipeline.close()
         finally:
             try:
                 controls.close()
@@ -837,7 +935,7 @@ def main() -> int:
 
     config = load_config(args.config)
     snapshot_dir = args.snapshot_dir or Path(config.snapshot_dir)
-    remote_commands = Queue[dict[str, object]]() if args.control_stdin else None
+    remote_commands = Queue[dict[str, object]](maxsize=32) if args.control_stdin else None
     if remote_commands is not None:
         threading.Thread(
             target=_read_control_input,
@@ -856,6 +954,7 @@ def main() -> int:
     yunet_model = args.yunet_model or Path(config.yunet_model)
     stream = CameraStream(
         config.stream.index if args.camera is None else args.camera,
+        width=config.stream.width, height=config.stream.height, fps=config.stream.fps,
         reconnect_delay=config.stream.reconnect_delay,
     )
     pipeline = DetectionPipeline(

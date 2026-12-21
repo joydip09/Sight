@@ -66,7 +66,7 @@ async function loadConfig() {
   }
   setLiveControls({
     mode: data.mode, smoking_confidence: data.models.smoking_confidence, overlays: true,
-    smoking_enabled: true, smoking_paused: false, smoking_min_hits: 5,
+    smoking_enabled: data.mode === 'smoking', smoking_paused: false, smoking_min_hits: 5,
     smoking_clear_frames: 20, snapshot_on_quit_smoking: true
   });
 }
@@ -110,6 +110,7 @@ function setLiveControls(data) {
   $("smokingHits").value = data.smoking_min_hits;
   $("smokingCooldown").value = data.smoking_clear_frames;
   $("snapshotOnFlag").checked = data.snapshot_on_quit_smoking;
+  syncFeatures();
   showThreshold();
 }
 let liveControlsDirty = false;
@@ -328,6 +329,9 @@ def _form_config(config: PipelineConfig) -> dict[str, Any]:
         "mode": config.mode,
         "stream": {
             "index": config.stream.index,
+            "width": config.stream.width,
+            "height": config.stream.height,
+            "fps": config.stream.fps,
             "reconnect_delay": config.stream.reconnect_delay,
         },
         "models": {
@@ -372,8 +376,8 @@ def _normalize_control_command(command: dict[str, Any]) -> dict[str, Any]:
     normalized: dict[str, Any] = {}
     if "mode" in command:
         mode = command["mode"]
-        if not isinstance(mode, str) or mode not in {"face", "smoking"}:
-            raise ValueError("mode must be face or smoking")
+        if not isinstance(mode, str) or mode not in {"monitor", "face", "smoking"}:
+            raise ValueError("mode must be monitor, face or smoking")
         normalized["mode"] = mode
     if "smoking_confidence" in command:
         normalized["smoking_confidence"] = _number(
@@ -440,8 +444,8 @@ class PipelineProcess:
             models = _section(document, "models")
             intervals = _section(document, "intervals")
             snapshots = _section(document, "snapshots")
-            if document.get("mode") not in {"face", "smoking"}:
-                raise ValueError("mode must be face or smoking")
+            if document.get("mode") not in {"monitor", "face", "smoking"}:
+                raise ValueError("mode must be monitor, face or smoking")
 
             raw = _read_document(self.config_path)
             raw["mode"] = document["mode"]
@@ -523,7 +527,7 @@ class PipelineProcess:
                 "mode": config.mode,
                 "smoking_confidence": config.smoking_confidence,
                 "overlays": True,
-                "smoking_enabled": True,
+                "smoking_enabled": config.mode == 'smoking',
                 "smoking_paused": False,
                 "smoking_min_hits": 5,
                 "smoking_clear_frames": 20,

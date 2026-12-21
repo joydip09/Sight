@@ -41,6 +41,7 @@ class FaceDetector:
         self.min_size = (min_size, min_size)
         self.backend = "haar"
         self.yunet = None
+        self.fallback_reason = ''
         if backend not in {"haar", "yunet"}:
             raise ValueError("face backend must be 'haar' or 'yunet'")
         if backend == "yunet":
@@ -52,11 +53,13 @@ class FaceDetector:
                     )
                     self.backend = "yunet"
                 except cv2.error as error:
+                    self.fallback_reason = f'YuNet load failed: {error}'[:160]
                     warnings.warn(
                         f"Could not load YuNet face model: {error}; using Haar",
                         RuntimeWarning,
                     )
             else:
+                self.fallback_reason = 'YuNet weights or OpenCV support unavailable'
                 warnings.warn(
                     f"YuNet model unavailable at {model_path}; using Haar face detection",
                     RuntimeWarning,
@@ -121,6 +124,7 @@ class FaceDetector:
                 self.yunet.setInputSize((width, height))
                 _, faces = self.yunet.detect(frame)
             except cv2.error as error:
+                self.fallback_reason = f'YuNet inference failed: {error}'[:160]
                 warnings.warn(
                     f"YuNet inference failed: {error}; switching to Haar",
                     RuntimeWarning,

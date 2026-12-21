@@ -254,6 +254,7 @@ def load_model(path: Path):
     import torch
     from ultralytics import YOLO
 
+    reason = '' if torch.cuda.is_available() else 'CUDA unavailable'
     for device in inference_devices(torch.cuda.is_available()):
         try:
             model = YOLO(str(path), task='detect')
@@ -267,11 +268,12 @@ def load_model(path: Path):
             else:
                 provider = str(backend.device)
             print(f'inference_backend={provider}', flush=True)
-            return model
+            return model, provider, reason
         except Exception as exc:
             if device == 'cpu':
                 raise
             LOGGER.warning('CUDA initialization failed: %s; retrying on CPU', exc)
+            reason = f'CUDA initialization failed: {exc}'[:160]
 
 
 class SmokingDetector:
@@ -314,6 +316,8 @@ class SmokingDetector:
         self.class_names: dict[int, str] = {}
         self._motion_kernel = np.ones((3, 3), np.uint8)
         self._model_failure_reported = False
+        self.provider = 'OpenCV CPU (motion)'
+        self.fallback_reason = 'weights not configured' if not self.model_path else 'weights missing'
         if self.model_path is None:
             warnings.warn(
                 "No smoking model weights configured; using the OpenCV motion/plume fallback.",
@@ -328,7 +332,7 @@ class SmokingDetector:
             )
         else:
             try:
-                self.model = load_model(self.model_path)
+                self.model, self.provider, self.fallback_reason = load_model(self.model_path)
                 names = self.model.names
                 self.class_names = {
                     int(index): str(name) for index, name in names.items()
@@ -341,6 +345,8 @@ class SmokingDetector:
                     flush=True,
                 )
             except Exception as error:
+                self.provider = 'OpenCV CPU (motion)'
+                self.fallback_reason = f'load failed: {error}'[:160]
                 warnings.warn(
                     f"Could not load smoking model {self.model_path}: {error}; using the OpenCV fallback.",
                     RuntimeWarning,
@@ -385,6 +391,8 @@ class SmokingDetector:
                 )
                 self._model_failure_reported = True
             self.model = None
+            self.provider = 'OpenCV CPU (motion)'
+            self.fallback_reason = f'inference failed: {error}'[:160]
             return self._fallback_detections(frame, track)
         output: list[SmokingDetection] = []
         for result in results:

@@ -47,7 +47,8 @@ class LatestFrameBuffer:
 
 
 class CameraStream:
-    def __init__(self, index=0, *, reconnect_delay=1.0):
+    def __init__(self, index=0, *, reconnect_delay=1.0, width=640, height=480, fps=30):
+        self.requested = (width, height, fps)
         if type(index) is not int or index < 0:
             raise ValueError('Expected a non-negative camera index')
         self.index = index
@@ -85,9 +86,10 @@ class CameraStream:
                 cap = cv2.VideoCapture(self.index)
                 if not cap.isOpened():
                     raise OSError('cannot open camera')
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-                cap.set(cv2.CAP_PROP_FPS, 30)
+                width, height, fps = self.requested
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+                cap.set(cv2.CAP_PROP_FPS, fps)
                 cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 while not self.stop_event.is_set():
                     ok, frame = cap.read()

@@ -6,10 +6,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 import cv2
 import numpy as np
+
+try:
+    from .foundation import SCENE_TTL
+except ImportError:
+    from foundation import SCENE_TTL
 
 
 class _LatestJpegFrame:
@@ -19,6 +25,7 @@ class _LatestJpegFrame:
         self._frame: np.ndarray | None = None
         self._metadata = b'{}'
         self._encoded_metadata = b'{}'
+        self._expiry = self._encoded_expiry = float('inf')
         self._frame_sequence = 0
         self._jpeg: bytes | None = None
         self._jpeg_sequence = 0
@@ -35,6 +42,7 @@ class _LatestJpegFrame:
                 return
             self._frame = frame
             self._metadata = encoded
+            self._expiry = (metadata or {}).get('captured_at', float('inf')) + SCENE_TTL
             self._frame_sequence += 1
             self._condition.notify_all()
 
@@ -42,11 +50,11 @@ class _LatestJpegFrame:
         self, after_sequence: int, timeout: float = 1.0
     ) -> tuple[int, bytes, bytes] | None:
         with self._condition:
-            self._condition.wait_for(
-                lambda: self._closed or self._jpeg_sequence > after_sequence,
-                timeout=timeout,
-            )
-            if self._jpeg_sequence > after_sequence and self._jpeg is not None:
+            def fresh():
+                return self._jpeg_sequence > after_sequence and time.monotonic() <= self._encoded_expiry
+
+            self._condition.wait_for(lambda: self._closed or fresh(), timeout=timeout)
+            if fresh() and self._jpeg is not None:
                 return self._jpeg_sequence, self._jpeg, self._encoded_metadata
             return None
 
@@ -74,6 +82,7 @@ class _LatestJpegFrame:
                     return
                 frame = self._frame
                 metadata = self._metadata
+                expiry = self._expiry
                 sequence = self._frame_sequence
                 encoded_sequence = sequence
             if frame is None:
@@ -94,6 +103,7 @@ class _LatestJpegFrame:
                 if not self._closed and sequence == self._frame_sequence:
                     self._jpeg = encoded.tobytes()
                     self._encoded_metadata = metadata
+                    self._encoded_expiry = expiry
                     self._jpeg_sequence = sequence
                     self._condition.notify_all()
 

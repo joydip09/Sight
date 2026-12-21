@@ -2,6 +2,50 @@
 const stage = $('stage'), screenBox = $('screen'), marks = $('marks');
 let session = null, current = null, ready = false, running = false;
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
+function syncFeatures() {
+  const profile = $('liveMode').value;
+  $('faceEnabled').checked = profile !== 'monitor';
+  const smoking = profile === 'smoking' && $('smokingEnabled').checked;
+  $('smokingEnabled').checked = smoking;
+  $('cueOptions').hidden = !smoking;
+  $('resetSmoking').hidden = !smoking;
+}
+$('liveMode').onchange = () => {
+  $('smokingEnabled').checked = $('liveMode').value === 'smoking';
+  syncFeatures();
+};
+$('faceEnabled').onchange = () => {
+  $('liveMode').value = $('faceEnabled').checked ? 'face' : 'monitor';
+  liveControlsDirty = true;
+  syncFeatures();
+};
+$('smokingEnabled').onchange = () => {
+  // Cues require face context, but face tracking never requires cues.
+  $('liveMode').value = $('smokingEnabled').checked ? 'smoking' : 'face';
+  syncFeatures();
+};
+function telemetry(meta) {
+  const list = $('moduleList');
+  list.replaceChildren();
+  const lines = [];
+  for (const [name, lane] of Object.entries(meta.modules)) {
+    const row = document.createElement('div');
+    const label = document.createElement('b');
+    label.textContent = name === 'roi' ? 'ROI' : name;
+    const provider = lane.provider.replace('ExecutionProvider','');
+    row.append(label, document.createTextNode(provider + (lane.ms ? ` · ${lane.ms.toFixed(1)} ms` : '')));
+    list.append(row);
+    if (lane.reason && provider !== 'off') {
+      const reason = document.createElement('small');
+      reason.textContent = lane.reason;
+      list.append(reason);
+    }
+    lines.push(`${name}: ${lane.provider} · interval ${lane.interval} · pending ${lane.pending} · expired ${lane.expired} · busy skips ${lane.skipped} ${lane.reason}`);
+  }
+  const r = meta.resources;
+  text('memory',`RAM ${r.rss_mib ?? '—'} MiB · GPU ${r.gpu_mib == null ? 'n/a' : `${r.gpu_mib}/${r.gpu_total_mib} MiB`}`);
+  text('evidence',[`Frame ${meta.frame_id} · ${meta.age_ms} ms`,...lines,...meta.details].join('\n'));
+}
 function showThreshold() {
   $('threshold').value = `${Math.round($('liveSmokingConfidence').value * 100)}%`;
 }
@@ -92,6 +136,8 @@ function availability(live) {
   $('previewImage').hidden = !live;
   document.querySelectorAll('[data-frame]').forEach(b => b.disabled = !live);
   if (!live) {
+    text('moduleList',running ? 'Waiting for frames' : 'Camera stopped');
+    text('memory',''); text('cameraStats','');
     if (roiDrawing) setRoiDrawing(false);
     marks.replaceChildren();
     $('flag').hidden = true;
@@ -114,11 +160,15 @@ function display(image,meta) {
   if (!ready) availability(true);
   if (resize) fitScreen(); else drawMarks(current);
   text('resolution',`${width} × ${height}`);
-  text('state','Live'); text('modeTag',meta.state); text('faces',String(meta.faces));
+  const loading = meta.modules.smoking?.provider === 'loading';
+  text('state','Live'); text('modeTag',loading ? 'Loading model' : meta.state); text('faces',String(meta.faces));
   const selected = meta.boxes.find(b => b.selected);
   text('tracking',selected ? `Target: ${selected.label === 'roi' ? selected.id : selected.label+' '+selected.id}` : 'No target');
   $('flag').hidden = !meta.flag;
-  text('evidence',[`Face: ${meta.backend} · Smoking: ${meta.model}`,...meta.details].join('\n'));
+  if (resize || !display.next || performance.now() >= display.next) {
+    telemetry(meta);
+    display.next = performance.now() + 350;
+  }
 }
 async function streamFrames(url,signal) {
   let after = 0;
@@ -171,6 +221,8 @@ function syncMonitor(data) {
   if (!running) {
     liveControlsDirty = false;
     $('liveMode').value = config.mode;
+    $('smokingEnabled').checked = config.mode === 'smoking';
+    syncFeatures();
     $('liveSmokingConfidence').value = config.models.smoking_confidence;
     showThreshold();
   }
@@ -188,6 +240,10 @@ function syncMonitor(data) {
     text('hint',running ? 'Preparing detectors and opening the webcam…' : 'Start the camera to see live detections.');
   }
   const p = data.performance;
+  if (ready && current.meta.requested) {
+    const [w,h,f] = current.meta.requested;
+    text('cameraStats',`Requested ${w} × ${h} at ${f} fps · Measured ${current.width} × ${current.height} at ${p.capture_fps || '—'} fps`);
+  }
   for (const key of ['capture_fps','processing_fps','frame_age_ms','processing_ms','dropped_frames']) {
     const unit = key.endsWith('fps') ? ' fps' : key.endsWith('ms') ? ' ms' : '';
     text(key,ready && p[key] != null ? (unit ? Number(p[key]).toFixed(1) : p[key])+unit : '—');

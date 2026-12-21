@@ -97,7 +97,7 @@ class ControlPanelTests(unittest.TestCase):
             )
 
         calls = [call.args for call in set_trackbar.call_args_list]
-        self.assertIn(("Mode 0=face 1=smoking", panel.WINDOW, 1), calls)
+        self.assertIn(("Mode 0=face 1=smoking 2=monitor", panel.WINDOW, 1), calls)
         self.assertIn(("Save snapshot", panel.WINDOW, 1), calls)
 
     def test_headless_controls_update_state_without_opening_windows(self):
@@ -176,11 +176,11 @@ class ControlPanelTests(unittest.TestCase):
                 with urlopen(root, timeout=2.0) as response:
                     page = response.read().decode("utf-8")
                 self.assertIn(
-                    '<select data-config="mode"><option>face</option><option>smoking</option></select>',
+                    '<select data-config="mode"><option>monitor</option><option>face</option><option>smoking</option></select>',
                     page,
                 )
                 self.assertIn(
-                    '<select id="liveMode"><option>face</option><option>smoking</option></select>',
+                    '<select id="liveMode"><option>monitor</option><option>face</option><option>smoking</option></select>',
                     page,
                 )
                 self.assertIn('<img id="previewImage"', page)

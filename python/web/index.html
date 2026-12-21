@@ -35,22 +35,29 @@
    <div id="live">
     <div class="row heading"><h2>Detection</h2><span id="modeTag">Standby</span></div>
     <fieldset id="controls" disabled>
-     <label>Mode<select id="liveMode"><option>face</option><option>smoking</option></select></label>
+     <label>Profile<select id="liveMode"><option>monitor</option><option>face</option><option>smoking</option></select></label>
+     <div class="switches">
+      <label>Show overlays<input id="overlays" type="checkbox"></label>
+      <label>Face tracking<input id="faceEnabled" type="checkbox"></label>
+      <label>Smoking cues<input id="smokingEnabled" type="checkbox"></label>
+     </div>
+     <div id="cueOptions" hidden>
      <label><span class="row">Confidence threshold <output id="threshold" for="liveSmokingConfidence"></output></span><input type="range" id="liveSmokingConfidence" min="0.01" max="0.99" step="0.01"></label>
      <div class="pair"><label>Required hits<input id="smokingHits" type="number" min="1" max="10" required></label><label>Cooldown (frames)<input id="smokingCooldown" type="number" min="1" max="60" required></label></div>
      <div class="switches">
-      <label>Show overlays<input id="overlays" type="checkbox"></label>
-      <label>Smoking detection<input id="smokingEnabled" type="checkbox"></label>
       <label>Pause evaluation<input id="smokingPaused" type="checkbox"></label>
       <label>Snapshot on flag<input id="snapshotOnFlag" type="checkbox"></label>
+     </div>
      </div>
      <div class="row"><button id="applyLive">Apply changes</button><button id="resetSmoking">Reset flag</button></div>
     </fieldset>
     <small id="liveHint">Start the camera to adjust live controls.</small>
+    <section id="telemetry"><h2>Module status</h2><div id="moduleList">Camera stopped</div><small id="memory"></small></section>
    </div>
    <div id="setup" hidden><h2>Startup settings</h2><small id="setupHint">Saved locally when you start the camera.</small>
     <form id="settings" onsubmit="return false"><fieldset id="configInputs">
-     <div class="pair"><label>Camera index<input data-config="stream.index" type="number" min="0" required></label><label>Mode<select data-config="mode"><option>face</option><option>smoking</option></select></label></div>
+     <div class="pair"><label>Camera index<input data-config="stream.index" type="number" min="0" required></label><label>Startup profile<select data-config="mode"><option>monitor</option><option>face</option><option>smoking</option></select></label></div>
+     <div class="cameraGrid"><label>Width<input data-config="stream.width" type="number" min="1" max="3840" required></label><label>Height<input data-config="stream.height" type="number" min="1" max="2160" required></label><label>FPS<input data-config="stream.fps" type="number" min="1" max="240" required></label></div>
      <div class="pair"><label>Face detector<select data-config="models.face_backend"><option>haar</option><option>yunet</option></select></label><label>Confidence<input data-config="models.smoking_confidence" type="number" min="0" max="1" step="0.01" required></label></div>
      <label>YuNet model<input data-config="models.yunet_model" required></label>
      <label>Smoking model<input data-config="models.smoking_model" placeholder="Blank for motion fallback"></label>
@@ -65,6 +72,7 @@
  <section id="performance" aria-label="Live performance">
   <div>Capture <b id="capture_fps">—</b></div><div>Processing <b id="processing_fps">—</b></div><div>Frame age <b id="frame_age_ms">—</b></div><div>Compute <b id="processing_ms">—</b></div><div>Dropped <b id="dropped_frames">—</b></div><div>Faces <b id="faces">—</b></div>
  </section>
+ <small id="cameraStats"></small>
  <section class="archive">
   <details open><summary>Snapshots</summary><div id="snapshots"></div></details>
   <details><summary>Event history</summary><ul id="events"></ul></details>
