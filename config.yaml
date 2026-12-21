@@ -1,0 +1,14 @@
+mode: smoking
+models:
+  face_backend: yunet
+  yunet_model: models/face_detection_yunet_2023mar.onnx
+  smoking_model: models/best.onnx
+  smoking_confidence: 0.55
+intervals:
+  face: 1
+  smoking: 1
+snapshots:
+  directory: snapshots
+stream:
+  index: 0
+  reconnect_delay: 1

@@ -1,0 +1,10 @@
+# Keep PyTorch CPU-only so installation does not pull CUDA runtime packages.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+opencv-contrib-python==4.10.0.84
+numpy>=1.24
+ultralytics==8.4.240
+onnx>=1.16
+onnxruntime>=1.18
+PyYAML>=6.0
+lap>=0.5.12

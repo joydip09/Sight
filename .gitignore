@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+*.pt
+*.onnx
+models/
+snapshots/
+.pytest_cache/
+.ruff_cache/
