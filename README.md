@@ -1,8 +1,10 @@
 # Sight
 
-Sight tracks faces and regions of interest in a local webcam feed. Its optional smoking detector looks for visual cues near each tracked face and combines evidence across frames. A flag is a prompt to review the scene, not proof that someone is smoking.
+Sight is a local computer vision workspace for a webcam and a browser. Today you can track faces, select a region to follow, inspect live overlays and save snapshots. Smoking cue detection is optional; a flag is a prompt to review the scene, not proof of smoking.
 
-Peekaboo was the stepping stone for Sight’s approach to face tracking and live feedback. Sight runs directly on a computer with a webcam.
+The goal is to let gestures, object search, spatial views and a local assistant work together on the same scene. See the [development roadmap](TODO.md) for planned experiments and hardware limits. This README covers what works today.
+
+Peekaboo was the stepping stone for Sight’s face tracking and live feedback.
 
 ## Start the monitor
 
