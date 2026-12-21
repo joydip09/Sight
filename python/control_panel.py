@@ -29,113 +29,8 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[1]
 MAX_REQUEST_BYTES = 64 * 1024
 
-PAGE = r"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sight Control Panel</title>
-<style>
-:root{font:15px system-ui,sans-serif;color:#e8edf2;background:#101820}
-body{max-width:1100px;margin:2rem auto;padding:0 1rem}
-h1,h2{margin:.4rem 0 1rem}p,small{color:#b5c2cc}
-section{background:#1b2833;border:1px solid #344652;border-radius:10px;padding:1rem;margin:1rem 0}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:.8rem}
-label{display:flex;flex-direction:column;gap:.3rem;color:#cbd6de}
-input,select,button{font:inherit;border-radius:6px;border:1px solid #526574;padding:.55rem;background:#111b23;color:#f4f7f9}
-input[type=checkbox]{align-self:flex-start;width:18px;height:18px}
-.check{flex-direction:row;align-items:center;margin:.5rem 0}
-button{cursor:pointer;background:#246b8e;border-color:#3689ae}
-button.secondary{background:#344652}button.danger{background:#893f46}
-button:disabled{opacity:.55;cursor:wait}
-.actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}
-#message{min-height:1.5rem;color:#ffc96b}
-#state{font-weight:700;color:#9be2ae}
-pre{white-space:pre-wrap;max-height:240px;overflow:auto;background:#111b23;padding:.75rem;border-radius:6px}
-.events{padding-left:1.2rem}.events li{margin:.45rem 0}
-.snapshots{display:flex;gap:.7rem;overflow:auto}.snapshots a{color:#b5c2cc}
-.snapshots img{display:block;width:150px;height:100px;object-fit:cover;border-radius:5px}
-details{margin-top:.7rem}footer{color:#9baab4;margin:2rem 0}
-.preview-shell{position:relative;width:100%;max-width:960px;aspect-ratio:4/3;margin:0 auto;background:#080e13}
-#previewImage{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-#previewCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#previewCanvas.selecting{pointer-events:auto;cursor:crosshair;touch-action:none}
-</style>
-</head>
-<body>
-<h1>Sight</h1>
-<p>Configure and launch local detection. The annotated preview and ROI tools stay in this browser.</p>
-<section>
-  <h2>Pipeline configuration</h2>
-  <div class="grid">
-    <label>Camera index (0 = laptop)<input data-config="stream.index" type="number" min="0" step="1" required></label>
-    <label>Mode<select data-config="mode"><option>face</option><option>smoking</option></select></label>
-    <label>Face detector<select data-config="models.face_backend"><option>haar</option><option>yunet</option></select></label>
-    <label>YuNet model path<input data-config="models.yunet_model" required></label>
-    <label>Smoking model path (blank uses fallback)<input data-config="models.smoking_model"></label>
-    <label>Smoking confidence<input data-config="models.smoking_confidence" type="number" min="0" max="1" step="0.01" required></label>
-    <label>Face detector interval<input data-config="intervals.face" type="number" min="1" step="1" required></label>
-    <label>Smoking detector interval<input data-config="intervals.smoking" type="number" min="1" step="1" required></label>
-    <label>Reconnect delay (seconds)<input data-config="stream.reconnect_delay" type="number" min="0" step="0.1" required></label>
-    <label>Snapshot directory<input data-config="snapshots.directory" required></label>
-  </div>
-  <div class="actions">
-    <button id="saveConfig" class="secondary">Save configuration</button>
-    <button id="start">Save and start</button>
-    <button id="stop" class="danger">Stop pipeline</button>
-  </div>
-  <small>Saved settings take effect the next time the pipeline starts. Paths are relative to the project root unless absolute.</small>
-</section>
-<section>
-  <h2>Detection preview</h2>
-  <p id="previewState">Start the pipeline to view the live preview.</p>
-  <div class="preview-shell">
-    <img id="previewImage" alt="Annotated detection preview">
-    <canvas id="previewCanvas" aria-label="Draw a region of interest"></canvas>
-  </div>
-  <div class="actions">
-    <button id="selectRoi" class="secondary">Select ROI</button>
-    <button id="clearRoi" class="secondary">Clear ROI</button>
-    <button id="nextTarget" class="secondary">Next target</button>
-  </div>
-  <small>Choose Select ROI, then drag a rectangle over the preview. Stop the pipeline to close it.</small>
-</section>
-<section>
-  <h2>Live controls</h2>
-  <div class="grid">
-    <label>Live mode<select id="liveMode"><option>face</option><option>smoking</option></select></label>
-    <label>Smoking confidence<input id="liveSmokingConfidence" type="number" min="0.01" max="0.99" step="0.01"></label>
-    <label class="check"><input id="overlays" type="checkbox"> Show overlays</label>
-    <label class="check"><input id="smokingEnabled" type="checkbox"> Smoking detection enabled</label>
-    <label class="check"><input id="smokingPaused" type="checkbox"> Pause smoking evaluation</label>
-    <label>Smoking required hits<input id="smokingHits" type="number" min="1" max="10" step="1"></label>
-    <label>Smoking cooldown frames<input id="smokingCooldown" type="number" min="1" max="60" step="1"></label>
-    <label class="check"><input id="snapshotOnFlag" type="checkbox"> Save snapshot when flag starts</label>
-  </div>
-  <div class="actions">
-    <button id="applyLive" class="secondary">Apply live controls</button>
-    <button id="saveSnapshot" class="secondary">Save snapshot now</button>
-    <button id="resetSmoking" class="secondary">Reset smoking flag</button>
-  </div>
-  <small>Changes apply while the pipeline is running. ROI selection and target cycling use the preview above.</small>
-</section>
-<section>
-  <h2>Runtime status</h2>
-  <p id="state">Checking…</p>
-  <p id="performance">No performance sample yet.</p>
-  <details><summary>Recent pipeline output</summary><pre id="logs"></pre></details>
-</section>
-<section>
-  <h2>Smoking event history</h2>
-  <ul id="events" class="events"><li>No events yet.</li></ul>
-</section>
-<section>
-  <h2>Recent snapshots</h2>
-  <div id="snapshots" class="snapshots"><small>No snapshots yet.</small></div>
-</section>
-<p id="message" role="status"></p>
-<footer>Local camera · OpenCV · CUDA preferred for smoking detection</footer>
-<script>
+WEB = Path(__file__).with_name('web')
+CONTROLS = r"""
 const $ = id => document.getElementById(id);
 const configFields = [...document.querySelectorAll("[data-config]")];
 function setNested(target, path, value) {
@@ -149,7 +44,9 @@ function nested(source, path) {
 }
 function showMessage(text, bad=false) {
   $("message").textContent = text;
-  $("message").style.color = bad ? "#ff9696" : "#ffc96b";
+  $("message").classList.toggle('error', bad);
+  clearTimeout(showMessage.timer);
+  showMessage.timer = setTimeout(() => $("message").textContent = '', bad ? 7500 : 2800);
 }
 async function request(path, body) {
   const options = body === undefined ? {} : {
@@ -184,8 +81,13 @@ function readConfigForm() {
   return data;
 }
 async function saveConfig() {
-  const data = await request("/api/config", readConfigForm());
-  showMessage(`Saved ${data.config_path}`);
+  if (!$('settings').checkValidity()) {
+    panel(true); $('settings').reportValidity();
+    throw new Error('Check the camera settings.');
+  }
+  await request("/api/config", readConfigForm());
+  await loadConfig();
+  showMessage('Camera settings saved');
 }
 function readLiveControls() {
   return {
@@ -208,6 +110,7 @@ function setLiveControls(data) {
   $("smokingHits").value = data.smoking_min_hits;
   $("smokingCooldown").value = data.smoking_clear_frames;
   $("snapshotOnFlag").checked = data.snapshot_on_quit_smoking;
+  showThreshold();
 }
 let liveControlsDirty = false;
 for (const field of [
@@ -218,43 +121,16 @@ for (const field of [
   field.addEventListener("change", () => { liveControlsDirty = true; });
 }
 function renderStatus(data) {
-  $("state").textContent = data.running
-    ? `Pipeline running (PID ${data.pid})`
-    : data.returncode === null ? "Pipeline stopped" : `Pipeline stopped (exit ${data.returncode})`;
-  $("selectRoi").disabled = !data.running;
-  $("clearRoi").disabled = !data.running;
-  $("nextTarget").disabled = !data.running;
-  const preview = $("previewImage");
-  if (!preview.dataset.resizeHandlerInstalled) {
-    preview.addEventListener("load", () => {
-      if (preview.naturalWidth && preview.naturalHeight) {
-        preview.parentElement.style.aspectRatio =
-          `${preview.naturalWidth} / ${preview.naturalHeight}`;
-        resizePreviewCanvas();
-      }
-    });
-    preview.dataset.resizeHandlerInstalled = "true";
-  }
-  if (data.running && data.preview_url) {
-    $("previewState").textContent = "Live annotated preview";
-    if (preview.dataset.previewUrl !== data.preview_url) {
-      preview.dataset.previewUrl = data.preview_url;
-      preview.src = data.preview_url;
-    }
-  } else {
-    $("previewState").textContent = data.running
-      ? "Starting browser preview…"
-      : "Start the pipeline to view the live preview.";
-    preview.removeAttribute("src");
-    delete preview.dataset.previewUrl;
-  }
-  $("performance").textContent = data.performance
-    ? Object.entries(data.performance).map(([key,value]) => `${key}: ${value}`).join(" | ")
-    : "Waiting for performance data…";
+  syncMonitor(data);
   $("logs").textContent = data.logs.join("");
-  if (!liveControlsDirty && data.live_controls && Object.keys(data.live_controls).length) {
-    setLiveControls({...readLiveControls(), ...data.live_controls});
+  if (data.running) {
+    if (!liveControlsDirty && data.live_controls && Object.keys(data.live_controls).length) {
+      setLiveControls({...readLiveControls(), ...data.live_controls});
+    }
   }
+  const revision = JSON.stringify([data.events, data.snapshots]);
+  if (revision === renderStatus.revision) return;
+  renderStatus.revision = revision;
   const events = $("events");
   events.replaceChildren();
   if (!data.events.length) {
@@ -264,7 +140,7 @@ function renderStatus(data) {
   }
   for (const item of data.events) {
     const li = document.createElement("li");
-    const when = item.timestamp || "unknown time";
+    const when = item.timestamp ? new Date(item.timestamp).toLocaleString() : 'unknown time';
     li.textContent = `${when} — ${item.transition || "state"}; face ${item.face_id ?? "?"}; evidence ${(Number(item.accumulated_score) || 0).toFixed(2)}`;
     if (item.snapshot) {
       const link = document.createElement("a");
@@ -288,19 +164,21 @@ function renderStatus(data) {
     const image = document.createElement("img");
     image.src = link.href;
     image.alt = name;
-    link.append(image, document.createTextNode(name));
+    link.title = name;
+    link.append(image);
     snapshots.append(link);
   }
 }
 async function refresh() {
   try { renderStatus(await request("/api/status")); }
-  catch (error) { showMessage(error.message, true); }
+  catch (error) { showMessage(error.message, true); disconnect(); }
 }
 async function action(button, callback) {
   button.disabled = true;
+  button.setAttribute('aria-busy','true');
   try { await callback(); }
   catch (error) { showMessage(error.message, true); }
-  finally { button.disabled = false; await refresh(); }
+  finally { button.removeAttribute('aria-busy'); button.disabled = false; await refresh(); }
 }
 const previewCanvas = $("previewCanvas");
 const previewContext = previewCanvas.getContext("2d");
@@ -342,7 +220,8 @@ function setRoiDrawing(enabled) {
   previewCanvas.classList.toggle("selecting", enabled);
   const rect = previewCanvas.getBoundingClientRect();
   previewContext.clearRect(0, 0, rect.width, rect.height);
-  $("selectRoi").textContent = enabled ? "Cancel ROI selection" : "Select ROI";
+  $("selectRoi").querySelector('span').textContent = enabled ? 'Cancel ROI' : 'Select ROI';
+  $("selectRoi").setAttribute('aria-pressed', String(enabled));
   showMessage(enabled ? "Drag a rectangle over the preview." : "");
 }
 previewCanvas.addEventListener("pointerdown", event => {
@@ -414,12 +293,17 @@ $("resetSmoking").onclick = () => action($("resetSmoking"), async () => {
   showMessage(data.message);
 });
 (async () => {
-  try { await loadConfig(); await refresh(); setInterval(refresh, 2000); }
+  try { await loadConfig(); await refresh(); setInterval(refresh, 1200); }
   catch (error) { showMessage(error.message, true); }
 })();
-</script>
-</body>
-</html>"""
+"""
+
+
+def dashboard_page():
+    template = (WEB / 'index.html').read_text(encoding='utf-8')
+    return (template.replace('/*styles*/', (WEB / 'monitor.css').read_text(encoding='utf-8'))
+            .replace('/*monitor*/', (WEB / 'monitor.js').read_text(encoding='utf-8'))
+            .replace('/*controls*/', CONTROLS))
 
 
 def _section(document: dict[str, Any], name: str) -> dict[str, Any]:
@@ -530,6 +414,8 @@ def _normalize_control_command(command: dict[str, Any]) -> dict[str, Any]:
 
 
 class PipelineProcess:
+    dashboard_port: int = 8765
+
     def __init__(self, root: Path, config_path: Path) -> None:
         self.root = root
         self.config_path = config_path
@@ -620,6 +506,7 @@ class PipelineProcess:
             process = subprocess.Popen(
                 command,
                 cwd=self.root,
+                env={**os.environ, 'SIGHT_DASHBOARD_PORT': str(self.dashboard_port)},
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -775,6 +662,7 @@ class DashboardServer(ThreadingHTTPServer):
     def __init__(self, address: tuple[str, int], process: PipelineProcess) -> None:
         self.process_manager = process
         super().__init__(address, DashboardHandler)
+        process.dashboard_port = self.server_port
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -820,7 +708,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             if path == "/":
-                self._send(200, "text/html; charset=utf-8", PAGE.encode("utf-8"))
+                self._send(200, "text/html; charset=utf-8", dashboard_page().encode('utf-8'))
             elif path == "/api/config":
                 self._json(200, self.server.process_manager.config())
             elif path == "/api/status":

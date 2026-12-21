@@ -414,6 +414,7 @@ def run_preview(
     last_stats_time = fps_started
     last_decoded_frames = 0
     last_sequence = -1
+    last_received = 0.0
     last_frame_shape = (480, 640)
     last_processing_ms = 0.0
     previous_quit_flag = False
@@ -435,6 +436,15 @@ def run_preview(
             if packet is None:
                 _apply_remote_commands(controls, remote_commands)
                 state = controls.read()
+                if state.roi_clear:
+                    roi.clear()
+                    state.roi_clear = False
+                if preview_server is not None:
+                    # A single missed read at 10 FPS is not a camera disconnect.
+                    if last_sequence < 0 or time.monotonic() - last_received >= 0.65:
+                        preview_server.publish(np.zeros((*last_frame_shape, 3), dtype=np.uint8),
+                                               {'waiting': True, 'boxes': []})
+                    continue
                 stats = stream.stats
                 waiting = np.zeros((*last_frame_shape, 3), dtype=np.uint8)
                 draw_status_panel(
@@ -447,20 +457,15 @@ def run_preview(
                     accent=(0, 165, 255),
                     history_lines=_event_history_lines(history) if history_visible else (),
                 )
-                if preview_server is not None:
-                    preview_server.publish(waiting)
-                else:
-                    cv2.imshow(window, waiting)
-                    key = cv2.waitKey(1) & 0xFF
-                    if key in (ord("q"), 27):
-                        break
-                    if key == ord("h"):
-                        history_visible = not history_visible
-                if state.roi_clear:
-                    roi.clear()
-                    state.roi_clear = False
+                cv2.imshow(window, waiting)
+                key = cv2.waitKey(1) & 0xFF
+                if key in (ord("q"), 27):
+                    break
+                if key == ord("h"):
+                    history_visible = not history_visible
                 continue
             last_sequence = packet.sequence
+            last_received = time.monotonic()
             last_frame_shape = packet.image.shape[:2]
             processing_start = time.monotonic()
             _apply_remote_commands(controls, remote_commands)
@@ -480,7 +485,6 @@ def run_preview(
             if state.smoking_reset:
                 pipeline.reset_smoking_flag()
                 controls.reset_smoking_button()
-            frame = packet.image.copy()
             detections = pipeline.track(packet.image, state.mode)
             smoking_result = pipeline.last_smoking_result if state.mode == Mode.SMOKING else None
             smoking_flag = bool(smoking_result and smoking_result.smoking_flag)
@@ -501,7 +505,7 @@ def run_preview(
                 previous_quit_flag = False
             roi_bbox, roi_status = roi.update(packet.image)
 
-            height, width = frame.shape[:2]
+            height, width = packet.image.shape[:2]
             target_points: dict[
                 tuple[str, int | str | None],
                 tuple[str, tuple[int, int], tuple[int, int]],
@@ -531,7 +535,12 @@ def run_preview(
                 selected_target = target_keys[(current + 1) % len(target_keys)]
                 state.target_cycle = False
 
-            if state.overlays:
+            quit_triggered = smoking_flag and not previous_quit_flag
+            save_frame = state.save_snapshot or (quit_triggered and state.snapshot_on_quit_smoking)
+            raster = preview_server is None or save_frame
+            if raster:
+                frame = packet.image.copy()
+            if raster and state.overlays:
                 draw_detections(frame, detections, selected_target)
                 draw_roi(
                     frame,
@@ -605,16 +614,30 @@ def run_preview(
                 else (0, 165, 255) if state.smoking_paused or not state.smoking_enabled
                 else (0, 200, 0)
             )
-            draw_quit_smoking_overlay(frame, smoking_flag)
-            draw_status_panel(
-                frame,
-                status_lines,
-                accent=accent,
-                accent_line=4 if state.mode == Mode.SMOKING else 0,
-                history_lines=_event_history_lines(history) if history_visible else (),
-            )
+            if raster:
+                draw_quit_smoking_overlay(frame, smoking_flag)
+                draw_status_panel(
+                    frame, status_lines, accent=accent,
+                    accent_line=4 if state.mode == Mode.SMOKING else 0,
+                    history_lines=_event_history_lines(history) if history_visible else (),
+                )
             if preview_server is not None:
-                preview_server.publish(frame)
+                boxes = [
+                    {'label': d.label, 'id': str(d.track_id) if d.track_id is not None else '',
+                     'bbox': list(map(int, d.bbox)), 'confidence': float(d.confidence),
+                     'selected': (d.label, d.track_id) == selected_target}
+                    for d in detections
+                ]
+                if roi_bbox is not None:
+                    boxes.append({'label': 'roi', 'id': roi.tracker_id, 'status': roi_status.value,
+                                  'bbox': list(map(int, roi_bbox)), 'selected': selected_target == roi_key})
+                preview_server.publish(packet.image, {
+                    'boxes': boxes, 'overlays': state.overlays, 'flag': smoking_flag,
+                    'state': smoking_status if state.mode == Mode.SMOKING else 'FACE TRACKING',
+                    'faces': sum(d.label == 'face' for d in detections),
+                    'backend': pipeline.face_detector.backend, 'model': smoking_model_name,
+                    'details': [line for line in status_lines if line.startswith('Face ')],
+                })
             else:
                 cv2.imshow(window, frame)
 
@@ -640,9 +663,8 @@ def run_preview(
                 )
                 last_report = now
 
-            quit_triggered = smoking_flag and not previous_quit_flag
             snapshot_path = None
-            if state.save_snapshot or (quit_triggered and state.snapshot_on_quit_smoking):
+            if save_frame:
                 filename = None
                 try:
                     snapshot_dir.mkdir(parents=True, exist_ok=True)

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import cv2
 import numpy as np
@@ -15,6 +17,8 @@ class _LatestJpegFrame:
         self._quality = quality
         self._condition = threading.Condition()
         self._frame: np.ndarray | None = None
+        self._metadata = b'{}'
+        self._encoded_metadata = b'{}'
         self._frame_sequence = 0
         self._jpeg: bytes | None = None
         self._jpeg_sequence = 0
@@ -24,24 +28,26 @@ class _LatestJpegFrame:
         )
         self._encoder.start()
 
-    def publish(self, frame: np.ndarray) -> None:
+    def publish(self, frame: np.ndarray, metadata: dict | None = None) -> None:
+        encoded = json.dumps(metadata or {}, separators=(',', ':'), allow_nan=False).encode()
         with self._condition:
             if self._closed:
                 return
             self._frame = frame
+            self._metadata = encoded
             self._frame_sequence += 1
             self._condition.notify_all()
 
     def wait_for_frame(
         self, after_sequence: int, timeout: float = 1.0
-    ) -> tuple[int, bytes] | None:
+    ) -> tuple[int, bytes, bytes] | None:
         with self._condition:
             self._condition.wait_for(
                 lambda: self._closed or self._jpeg_sequence > after_sequence,
                 timeout=timeout,
             )
             if self._jpeg_sequence > after_sequence and self._jpeg is not None:
-                return self._jpeg_sequence, self._jpeg
+                return self._jpeg_sequence, self._jpeg, self._encoded_metadata
             return None
 
     @property
@@ -67,6 +73,7 @@ class _LatestJpegFrame:
                 if self._closed:
                     return
                 frame = self._frame
+                metadata = self._metadata
                 sequence = self._frame_sequence
                 encoded_sequence = sequence
             if frame is None:
@@ -86,6 +93,7 @@ class _LatestJpegFrame:
             with self._condition:
                 if not self._closed and sequence == self._frame_sequence:
                     self._jpeg = encoded.tobytes()
+                    self._encoded_metadata = metadata
                     self._jpeg_sequence = sequence
                     self._condition.notify_all()
 
@@ -103,8 +111,43 @@ class _PreviewHTTPServer(ThreadingHTTPServer):
 
 class _PreviewRequestHandler(BaseHTTPRequestHandler):
     server: _PreviewHTTPServer
+    protocol_version = 'HTTP/1.1'
+
+    def _next_frame(self) -> None:
+        # A pull request waits for the newest pair, so a slow tab never builds a queue.
+        origin = self.headers.get('Origin')
+        port = os.environ.get('SIGHT_DASHBOARD_PORT')
+        if origin and origin not in (f'http://127.0.0.1:{port}', f'http://localhost:{port}'):
+            self.send_error(403)
+            return
+        try:
+            after = int(parse_qs(urlsplit(self.path).query).get('after', ['0'])[0])
+        except ValueError:
+            self.send_error(400)
+            return
+        item = self.server.frames.wait_for_frame(after)
+        self.send_response(200 if item else 204)
+        if origin:
+            self.send_header('Access-Control-Allow-Origin', origin)
+        self.send_header('Cache-Control', 'no-store')
+        if not item:
+            self.end_headers()
+            return
+        sequence, jpeg, metadata = item
+        # One JSON line followed by raw JPEG bytes, from the very same encode.
+        header = b'[' + str(sequence).encode() + b',' + metadata + b']\n'
+        self.send_header('Content-Type', 'application/octet-stream')
+        self.send_header('Content-Length', str(len(header) + len(jpeg)))
+        self.end_headers()
+        self.wfile.write(header + jpeg)
 
     def do_GET(self) -> None:
+        if urlsplit(self.path).path == '/frame':
+            try:
+                self._next_frame()
+            except OSError:
+                pass
+            return
         if urlsplit(self.path).path != "/preview.mjpg":
             self.send_error(404)
             return
@@ -112,6 +155,7 @@ class _PreviewRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "close")
+        self.close_connection = True
         self.end_headers()
         self.wfile.flush()
 
@@ -121,7 +165,7 @@ class _PreviewRequestHandler(BaseHTTPRequestHandler):
                 item = self.server.frames.wait_for_frame(sequence)
                 if item is None:
                     continue
-                sequence, jpeg = item
+                sequence, jpeg, _ = item
                 self.wfile.write(
                     b"--frame\r\n"
                     b"Content-Type: image/jpeg\r\n"
@@ -138,7 +182,7 @@ class _PreviewRequestHandler(BaseHTTPRequestHandler):
 
 
 class WebPreview:
-    """Publish the latest annotated frame as a loopback-only MJPEG stream."""
+    """Serve paired camera/overlay frames and a raw MJPEG feed on loopback."""
 
     def __init__(self, quality: int = 80) -> None:
         self._frames = _LatestJpegFrame(quality=quality)
@@ -154,8 +198,8 @@ class WebPreview:
     def url(self) -> str:
         return f"http://127.0.0.1:{self._server.server_port}/preview.mjpg"
 
-    def publish(self, frame: np.ndarray) -> None:
-        self._frames.publish(frame)
+    def publish(self, frame: np.ndarray, metadata: dict | None = None) -> None:
+        self._frames.publish(frame, metadata)
 
     def close(self) -> None:
         self._frames.close()

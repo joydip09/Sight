@@ -1,15 +1,54 @@
 # Sight
 
-Local OpenCV laptop-camera fork of Peekaboo. Run `./sight` from this directory. The dashboard at http://127.0.0.1:8765/ opens in your browser. Choose camera 0 and **Save and start**. The first launch loads the model before opening the camera. Click **Stop** to release the webcam; closing the tab alone does not stop the process. Ctrl+C exits the dashboard. `./sight --port 8766` selects another port.
+Sight tracks faces and regions of interest in a local webcam feed. Its optional smoking detector looks for visual cues near each tracked face and combines evidence across frames. A flag is a prompt to review the scene, not proof that someone is smoking.
 
-The webcam is opened by Python, not the browser. Close other webcam applications if it is busy. `stream.index` in config.yaml selects the device. The reader requests 640×480 at 30 FPS and a one-frame driver buffer; actual rate depends on the webcam and lighting. It retries failed reads and keeps only the latest frame. Frame age starts after the camera returns a frame and excludes browser rendering and sensor latency.
+Peekaboo was the stepping stone for Sight’s approach to face tracking and live feedback. Sight runs directly on a computer with a webcam.
 
-Face and smoking modes retain tracking, ROI selection, target cycling, live confidence and debounce controls, overlays, event history and snapshots. Snapshots and event logs are local under `snapshots/`; automatic snapshots on flag transitions are enabled by default. The single-class smoking model reports cues, not proof of smoking. Keep `models/best.onnx` and `models/face_detection_yunet_2023mar.onnx` locally; neither weights nor captures are in Git.
+## Start the monitor
 
-The smoking detector prefers CUDA, checks the active ONNX provider and retries startup on CPU if needed. Check Recent pipeline output for `inference_backend=CUDAExecutionProvider`. YuNet, capture, tracking and rendering use OpenCV on CPU. Both detector intervals default to 1.
+From the project directory, with the Python environment and models in place:
 
-Native preview: `python/.venv/bin/python python/detection_pipeline.py --camera 0`. Keys: r select ROI, x clear, t cycle, h history, q quit.
+```sh
+./sight
+```
 
-## New environment (not needed on this laptop)
+Open `http://127.0.0.1:8765/` if the browser doesn’t open automatically. Use `./sight --port 8766` to change ports.
 
-Use Python 3.12: `python3 -m venv python/.venv`, then `python/.venv/bin/python -m pip install -r python/requirements-cuda.txt` on NVIDIA Linux, or choose `python/requirements.txt` instead for CPU. Do not mix the ONNX Runtime profiles. Restore both model files separately. Verify `cv2.TrackerCSRT_create` is present for ROI tracking. For tests, install `python/requirements-test.txt` in a separate test environment and run `python -m pytest -q python/tests` and `ruff check python`.
+1. Open **Settings** to choose the camera index, startup mode and model paths. Camera `0` is the default. Choose **face** for tracking only or **smoking** for cue detection. **Start camera** saves the settings and starts the preview.
+2. Under **Live controls**, adjust the confidence threshold, required hits, cooldown, overlays or automatic snapshots. Choose **Apply changes** for this session. The confidence threshold filters detections; it does not set the probability that someone is smoking.
+3. Choose **Select ROI** and drag over an object to track it. **Next target** cycles between detections and the tracked region. **Clear ROI** releases the region. Use the expand icon for full screen.
+4. Choose **Stop camera** before closing the browser. Closing a tab alone does not release the webcam. Press Ctrl+C in the terminal to exit the dashboard.
+
+Python opens the webcam. The browser receives a camera frame paired with its tracking data and draws labels and boxes separately at display resolution. Saved snapshots include annotations. By default, a new flag saves an image automatically. Images and the event log (`smoking_events.jsonl`) stay in `snapshots/` unless you choose another directory. These files, model weights and the virtual environment are excluded from Git by default.
+
+## Install on a new machine
+
+Use Python 3.12. From the project directory, create a virtual environment and install **one** runtime profile:
+
+```sh
+python3 -m venv python/.venv
+# NVIDIA Linux with a compatible driver
+python/.venv/bin/python -m pip install -r python/requirements-cuda.txt
+# Or CPU only, instead of the command above
+# python/.venv/bin/python -m pip install -r python/requirements.txt
+```
+
+Supply the weights separately or change their paths in Settings:
+
+| File | Purpose | Without it |
+| --- | --- | --- |
+| `models/face_detection_yunet_2023mar.onnx` | YuNet face detection | Haar cascade |
+| `models/best.onnx` | Custom smoking cue detection | OpenCV motion/plume heuristic |
+
+The smoking model prefers CUDA and retries initialization on CPU if necessary. Check **Diagnostics** for `inference_backend=CUDAExecutionProvider`. Capture, YuNet, tracking and snapshot rendering run on CPU. CSRT tracking requires `cv2.TrackerCSRT_create` from OpenCV contrib.
+
+## Performance and troubleshooting
+
+- If the preview says **Waiting for camera**, close other webcam apps and check the camera index and device permissions.
+- The reader requests 640 × 480 at 30 FPS and keeps the latest frame. Actual capture rate depends on the webcam and lighting. Dropped frames count replacements of unread frames, not failed detections.
+- Frame age starts when OpenCV returns a frame and ends after processing. It excludes sensor exposure, network transfer and browser drawing. Both detector intervals default to one frame.
+- For the native OpenCV preview, run `python/.venv/bin/python python/detection_pipeline.py --camera 0`. Keys: `r` select ROI, `x` clear, `t` cycle targets, `h` history, `q` quit.
+
+## Tests
+
+In a separate Python 3.12 test environment, install `python/requirements-test.txt`, then run `python -m pytest -q python/tests` and `ruff check python` from the repository root.

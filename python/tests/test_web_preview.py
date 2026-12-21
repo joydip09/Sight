@@ -1,4 +1,6 @@
 import unittest
+import json
+import cv2
 from pathlib import Path
 from types import SimpleNamespace
 import time
@@ -13,7 +15,20 @@ from python.web_preview import WebPreview
 
 
 class WebPreviewTests(unittest.TestCase):
-    def test_streams_annotated_frames_as_mjpeg(self):
+    def test_frame_and_metadata_share_one_sequence(self):
+        preview = WebPreview()
+        try:
+            url = preview.url.replace('preview.mjpg', 'frame')
+            for sequence in (1, 2):
+                preview.publish(np.full((24, 32, 3), sequence * 75, np.uint8), {'id': sequence})
+                with urlopen(f'{url}?after={sequence-1}', timeout=2) as response:
+                    self.assertEqual(json.loads(response.readline()), [sequence, {'id': sequence}])
+                    image = cv2.imdecode(np.frombuffer(response.read(), np.uint8), 1)
+                    self.assertEqual(image.mean(), sequence * 75)
+        finally:
+            preview.close()
+
+    def test_streams_camera_frames_as_mjpeg(self):
         preview = WebPreview()
         try:
             with urlopen(preview.url, timeout=2.0) as response:
@@ -36,7 +51,11 @@ class WebPreviewTests(unittest.TestCase):
             def __init__(self):
                 self.frame_shapes = []
 
-            def publish(self, frame):
+            def publish(self, frame, metadata=None):
+                if not self.frame_shapes:
+                    assert not frame.any(), 'Browser labels must not be baked into camera pixels'
+                    assert metadata['boxes'][0]['bbox'] == [20, 30, 40, 50]
+                    assert metadata['boxes'][0]['selected']
                 self.frame_shapes.append(frame.shape[:2])
 
             def close(self):
@@ -67,7 +86,8 @@ class WebPreviewTests(unittest.TestCase):
                         sequence=1,
                         captured_at=time.monotonic(),
                     )
-                if self.read_count == 2:
+                if self.read_count in (2, 3):
+                    clock[0] += 0.1 if self.read_count == 2 else 0.7
                     return None
                 raise StopPreview
 
@@ -84,11 +104,14 @@ class WebPreviewTests(unittest.TestCase):
                 pass
 
             def track(self, frame, mode):
-                return []
+                from python.detection_types import Detection
+                return [Detection('face', 0.91, (20, 30, 40, 50), track_id=1)]
 
         preview = FakePreview()
+        clock = [100.0]
         with tempfile.TemporaryDirectory() as directory:
             with (
+                patch('python.detection_pipeline.time.monotonic', side_effect=lambda: clock[0]),
                 patch("python.detection_pipeline.WebPreview", return_value=preview),
                 patch("python.detection_pipeline.cv2.namedWindow") as named_window,
                 patch("python.detection_pipeline.cv2.imshow") as imshow,

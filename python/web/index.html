@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sight · Camera monitor</title><link rel="icon" href="data:,">
+<style>/*styles*/</style></head>
+<body>
+<header><div class="wrap row">
+  <h1><svg viewBox="0 0 36 30" aria-hidden="true"><path d="M2 15Q18 -7 34 15Q18 37 2 15Z"/><circle cx="18" cy="15" r="6" fill="currentColor"/><path d="M3 7V3h5M28 27h5v-4"/></svg>Sight</h1>
+  <span class="subtitle">Camera monitor</span><span class="spacer"></span>
+  <span id="state" role="status">Standby</span>
+  <button class="primary" id="start" disabled><svg viewBox="0 0 20 20"><path fill="currentColor" d="M6 4l10 6-10 6z"/></svg>Start camera</button>
+  <button id="stop" hidden><svg viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" fill="currentColor"/></svg>Stop camera</button>
+</div></header>
+<main class="wrap">
+ <div class="workspace">
+  <section class="viewer" aria-label="Camera preview">
+   <div class="row bar"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></svg><h2 id="source">Camera</h2><span id="resolution"></span><div class="spacer"></div><span id="tracking"></span><button id="expand" aria-label="Toggle full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></div>
+   <div class="stage" id="stage">
+    <div id="screen">
+     <img id="previewImage" alt="Live camera" hidden>
+     <div id="marks"></div><canvas id="previewCanvas" aria-label="Draw a region of interest"></canvas>
+     <div id="flag" hidden>Smoking flag active</div>
+    </div>
+    <div id="empty"><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="45" stroke-dasharray="1 4"/><path d="M20 32V20h12m32 0h12v12m0 32v12H64m-32 0H20V64"/><circle cx="48" cy="48" r="15"/><circle cx="48" cy="48" r="6" fill="currentColor"/></svg><strong id="previewState">Camera is off</strong><span id="hint">Start the camera to see live detections.</span></div>
+   </div>
+   <div class="row toolbar">
+    <button id="selectRoi" data-frame disabled><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M8 12h8m-4-4v8"/></svg><span>Select ROI</span></button>
+    <button id="clearRoi" data-frame disabled>Clear ROI</button>
+    <button id="nextTarget" data-frame disabled><svg viewBox="0 0 24 24"><circle cx="10" cy="12" r="7"/><circle cx="10" cy="12" r="2"/><path d="m19 8 4 4-4 4"/></svg>Next target</button>
+    <button id="saveSnapshot" data-frame disabled><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Snapshot</button>
+   </div>
+  </section>
+  <aside>
+   <nav aria-label="Control panels"><button id="liveTab" aria-pressed="true">Live controls</button><button id="setupTab" aria-pressed="false">Settings</button></nav>
+   <div id="live">
+    <div class="row heading"><h2>Detection</h2><span id="modeTag">Standby</span></div>
+    <fieldset id="controls" disabled>
+     <label>Mode<select id="liveMode"><option>face</option><option>smoking</option></select></label>
+     <label><span class="row">Confidence threshold <output id="threshold" for="liveSmokingConfidence"></output></span><input type="range" id="liveSmokingConfidence" min="0.01" max="0.99" step="0.01"></label>
+     <div class="pair"><label>Required hits<input id="smokingHits" type="number" min="1" max="10" required></label><label>Cooldown (frames)<input id="smokingCooldown" type="number" min="1" max="60" required></label></div>
+     <div class="switches">
+      <label>Show overlays<input id="overlays" type="checkbox"></label>
+      <label>Smoking detection<input id="smokingEnabled" type="checkbox"></label>
+      <label>Pause evaluation<input id="smokingPaused" type="checkbox"></label>
+      <label>Snapshot on flag<input id="snapshotOnFlag" type="checkbox"></label>
+     </div>
+     <div class="row"><button id="applyLive">Apply changes</button><button id="resetSmoking">Reset flag</button></div>
+    </fieldset>
+    <small id="liveHint">Start the camera to adjust live controls.</small>
+   </div>
+   <div id="setup" hidden><h2>Startup settings</h2><small id="setupHint">Saved locally when you start the camera.</small>
+    <form id="settings" onsubmit="return false"><fieldset id="configInputs">
+     <div class="pair"><label>Camera index<input data-config="stream.index" type="number" min="0" required></label><label>Mode<select data-config="mode"><option>face</option><option>smoking</option></select></label></div>
+     <div class="pair"><label>Face detector<select data-config="models.face_backend"><option>haar</option><option>yunet</option></select></label><label>Confidence<input data-config="models.smoking_confidence" type="number" min="0" max="1" step="0.01" required></label></div>
+     <label>YuNet model<input data-config="models.yunet_model" required></label>
+     <label>Smoking model<input data-config="models.smoking_model" placeholder="Blank for motion fallback"></label>
+     <div class="pair"><label>Face interval<input data-config="intervals.face" type="number" min="1" required></label><label>Smoking interval<input data-config="intervals.smoking" type="number" min="1" required></label></div>
+     <label>Reconnect delay (s)<input data-config="stream.reconnect_delay" type="number" min="0" step="any" required></label>
+     <label>Snapshot directory<input data-config="snapshots.directory" required></label>
+     <button type="button" id="saveConfig">Save settings</button>
+    </fieldset></form>
+   </div>
+  </aside>
+ </div>
+ <section id="performance" aria-label="Live performance">
+  <div>Capture <b id="capture_fps">—</b></div><div>Processing <b id="processing_fps">—</b></div><div>Frame age <b id="frame_age_ms">—</b></div><div>Compute <b id="processing_ms">—</b></div><div>Dropped <b id="dropped_frames">—</b></div><div>Faces <b id="faces">—</b></div>
+ </section>
+ <section class="archive">
+  <details open><summary>Snapshots</summary><div id="snapshots"></div></details>
+  <details><summary>Event history</summary><ul id="events"></ul></details>
+  <details><summary>Diagnostics</summary><div id="health"></div><pre id="evidence"></pre><pre id="logs"></pre></details>
+ </section>
+ <footer>Local processing · Stop the camera before closing this tab.</footer>
+</main><div id="message" role="status"></div>
+<script>/*controls*/
+/*monitor*/</script></body></html>
