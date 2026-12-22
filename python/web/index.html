@@ -18,11 +18,12 @@
    <div class="stage" id="stage">
     <div id="screen">
      <img id="previewImage" alt="Live camera" hidden>
-     <div id="marks"></div><canvas id="previewCanvas" aria-label="Draw a region of interest"></canvas>
+     <div id="marks"></div><canvas id="airCanvas" aria-hidden="true"></canvas><canvas id="previewCanvas" aria-label="Draw a region of interest"></canvas>
      <div id="flag" hidden>Smoking flag active</div>
     </div>
     <div id="empty"><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="45" stroke-dasharray="1 4"/><path d="M20 32V20h12m32 0h12v12m0 32v12H64m-32 0H20V64"/><circle cx="48" cy="48" r="15"/><circle cx="48" cy="48" r="6" fill="currentColor"/></svg><strong id="previewState">Camera is off</strong><span id="hint">Start the camera to see live detections.</span></div>
    </div>
+   <div class="row airBar"><b>AIR</b><span id="airState">Off</span><span class="spacer"></span><button id="clearInk" hidden>Clear ink</button><label><input type="checkbox" id="mirror">Mirror</label></div>
    <div class="row toolbar">
     <button id="selectRoi" data-frame disabled><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M8 12h8m-4-4v8"/></svg><span>Select ROI</span></button>
     <button id="clearRoi" data-frame disabled>Clear ROI</button>
@@ -41,6 +42,7 @@
       <label>Face tracking<input id="faceEnabled" type="checkbox"></label>
       <label>Smoking cues<input id="smokingEnabled" type="checkbox"></label>
      </div>
+     <div class="airOptions"><label>AIR · Hand interaction<select id="airMode"><option value="off">Off</option><option value="hands">Hand landmarks</option><option value="select">Pinch to select</option><option value="draw">Air drawing</option><option value="scale">Two-hand scaling</option></select></label><small id="airHint"></small></div>
      <div id="cueOptions" hidden>
      <label><span class="row">Confidence threshold <output id="threshold" for="liveSmokingConfidence"></output></span><input type="range" id="liveSmokingConfidence" min="0.01" max="0.99" step="0.01"></label>
      <div class="pair"><label>Required hits<input id="smokingHits" type="number" min="1" max="10" required></label><label>Cooldown (frames)<input id="smokingCooldown" type="number" min="1" max="60" required></label></div>
@@ -81,4 +83,5 @@
  <footer>Local processing · Stop the camera before closing this tab.</footer>
 </main><div id="message" role="status"></div>
 <script>/*controls*/
-/*monitor*/</script></body></html>
+/*monitor*/
+/*air*/</script></body></html>

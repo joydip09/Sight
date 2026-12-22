@@ -36,9 +36,12 @@ Development laptop, December 21, 2026: RTX 4050 Laptop GPU (6,141 MiB VRAM), 15 
 
 ## 2. AIR — hand interaction
 
-- [ ] Prototype hand landmarks and handedness with MediaPipe. Map camera coordinates to the fitted browser preview, including mirror mode, resize and high-DPI screens.
-- [ ] Implement pointing, pinch/release and open-palm cancel with smoothing, dwell time and separate activation/release thresholds. Keep mouse controls available.
-- [ ] Connect pinch selection to the existing ROI tracker. Test false activations, two hands, occlusion and low capture rates. Add air drawing and two-hand scaling after selection is reliable.
+[Phase report and manual check](docs/phase-02-air.md)
+
+- [x] Prototype hand landmarks and handedness with MediaPipe. Map camera coordinates to the fitted browser preview, including mirror mode, resize and high-DPI screens.
+- [x] Implement pointing, pinch/release and open-palm cancel with smoothing, dwell time and separate activation/release thresholds. Keep mouse controls available.
+- [x] Connect pinch selection to CSRT. Verify replayed gestures, false starts, two hands, occlusion and low frame rates. Add experimental air drawing and two-hand scaling.
+- [ ] Validate live gesture reliability with a person performing the manual checks. Record misses and false activations before tuning thresholds.
 
 ## 3. OMNI + SPECTRE — objects and vision modes
 

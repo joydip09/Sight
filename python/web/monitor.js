@@ -31,7 +31,7 @@ function telemetry(meta) {
   for (const [name, lane] of Object.entries(meta.modules)) {
     const row = document.createElement('div');
     const label = document.createElement('b');
-    label.textContent = name === 'roi' ? 'ROI' : name;
+    label.textContent = ['roi','air'].includes(name) ? name.toUpperCase() : name;
     const provider = lane.provider.replace('ExecutionProvider','');
     row.append(label, document.createTextNode(provider + (lane.ms ? ` · ${lane.ms.toFixed(1)} ms` : '')));
     list.append(row);
@@ -86,6 +86,7 @@ function fitScreen() {
 new ResizeObserver(fitScreen).observe(stage);
 function drawMarks({width, height, meta}) {
   marks.replaceChildren();
+  drawAir(meta.air, meta.overlays);
   if (!meta.overlays) return;
   function part(className, x, y, color) {
     const node = document.createElement('div');
@@ -99,7 +100,8 @@ function drawMarks({width, height, meta}) {
   part('cross', width/2, height/2);
   const tags = [];
   for (const box of meta.boxes) {
-    const [x,y,w,h] = box.bbox;
+    const [sourceX,y,w,h] = box.bbox;
+    const x = $('mirror').checked ? width-sourceX-w : sourceX;
     const roi = box.label === 'roi';
     const color = box.status === 'LOST' ? '#ff8787' : box.selected ? '#c0f76e' : roi ? '#83dcff' : box.label === 'face' ? '#f5f9ff' : '#ffc46a';
     const classes = (box.selected ? ' selected' : '') + (roi ? ' roi' : '');
@@ -136,6 +138,7 @@ function availability(live) {
   $('previewImage').hidden = !live;
   document.querySelectorAll('[data-frame]').forEach(b => b.disabled = !live);
   if (!live) {
+    drawAir(null, false);
     text('moduleList',running ? 'Waiting for frames' : 'Camera stopped');
     text('memory',''); text('cameraStats','');
     if (roiDrawing) setRoiDrawing(false);
@@ -220,6 +223,7 @@ function syncMonitor(data) {
   text('source',`Camera ${config.stream.index}`);
   if (!running) {
     liveControlsDirty = false;
+    $('airMode').value = 'off'; airHint();
     $('liveMode').value = config.mode;
     $('smokingEnabled').checked = config.mode === 'smoking';
     syncFeatures();

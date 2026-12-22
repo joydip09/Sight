@@ -24,6 +24,8 @@ try:
     from .detectors import FaceDetector
     from .camera import CameraStream
     from .foundation import Module, Resources, Scene
+    from .air import Hands, MODES as AIR_MODES
+    from .air_runtime import Air
     from .config import load_config
     from .event_history import SmokingEventHistory
     from .rendering import (
@@ -39,6 +41,8 @@ except ImportError:  # Allow: python python/detection_pipeline.py
     from detectors import FaceDetector
     from camera import CameraStream
     from foundation import Module, Resources, Scene
+    from air import Hands, MODES as AIR_MODES
+    from air_runtime import Air
     from config import load_config
     from event_history import SmokingEventHistory
     from rendering import (
@@ -72,6 +76,8 @@ class ControlState:
     roi_selection: tuple[float, float, float, float] | None = None
     roi_clear: bool = False
     target_cycle: bool = False
+    air_mode: str = 'off'
+    air_clear: bool = False
 
 
 TARGET_OFFSET_CALLBACK_ENABLED = False
@@ -331,11 +337,16 @@ class ControlPanel:
             "smoking_reset": ("Reset smoking flag", self.WINDOW),
             "snapshot_on_quit_smoking": ("Snapshot on Quit 0/1", self.WINDOW),
         }
-        special_controls = {"roi_selection", "roi_clear", "target_cycle"}
+        special_controls = {"roi_selection", "roi_clear", "target_cycle", 'air_mode', 'air_clear'}
         unknown = set(command) - set(trackbars) - special_controls
         if unknown:
             raise ValueError(f"Unknown live control(s): {', '.join(sorted(unknown))}")
         for name, value in command.items():
+            if name == 'air_mode':
+                if value not in AIR_MODES:
+                    raise ValueError('Unknown AIR tool')
+                self.state.air_mode = value
+                continue
             if name == "roi_selection":
                 if not isinstance(value, (list, tuple)) or len(value) != 4:
                     raise ValueError("roi_selection must contain four normalized numbers")
@@ -358,7 +369,7 @@ class ControlPanel:
                     raise ValueError("roi_selection must fit inside the preview")
                 self.state.roi_selection = (x, y, width, height)
                 continue
-            if name in {"roi_clear", "target_cycle"}:
+            if name in {"roi_clear", "target_cycle", 'air_clear'}:
                 if type(value) is not bool:
                     raise ValueError(f"{name} must be a boolean")
                 setattr(self.state, name, value)
@@ -461,6 +472,7 @@ def run_preview(
         roi_lane.instance = roi
 
     resources = Resources()
+    air = Air(Hands)
     pipeline.live = True
     lost = False
     preview_server: WebPreview | None = None
@@ -498,6 +510,7 @@ def run_preview(
                 state = controls.read()
                 if last_sequence >= 0 and not lost and time.monotonic() - last_received >= .65:
                     lost = True
+                    air.disable()
                     clear_roi()
                     if hasattr(pipeline, 'reset_scene'):
                         pipeline.reset_scene()
@@ -539,6 +552,7 @@ def run_preview(
             processing_start = time.monotonic()
             _apply_remote_commands(controls, remote_commands)
             state = controls.read()
+            interaction = air.step(packet, state)
             if state.roi_clear:
                 clear_roi()
                 state.roi_clear = False
@@ -546,6 +560,8 @@ def run_preview(
                 if roi_lane.future is not None:
                     clear_roi()
                 _apply_roi_selection(state, roi, packet.image)
+                if interaction and 'selection' in interaction:
+                    selected_target = ('roi', roi.tracker_id)
             pipeline.set_smoking_confidence(state.smoking_confidence)
             pipeline.configure_smoking(
                 enabled=state.smoking_enabled,
@@ -714,15 +730,18 @@ def run_preview(
                                   'bbox': list(map(int, roi_bbox)), 'selected': selected_target == roi_key})
                 events = [{'source': 'smoking', 'face_id': s.face_id,
                            'transition': 'started' if s.smoking_flag else 'cleared'} for s, _ in state_changes]
+                if interaction and 'selection' in interaction and roi_status == TrackingStatus.DETECTED:
+                    events.append({'source': 'air', 'transition': 'selected', 'id': roi.tracker_id})
                 scene = Scene.from_packet(packet, boxes, events)
                 modules = pipeline.health() if hasattr(pipeline, 'health') else {}
+                modules['air'] = air.lane.health()
                 modules['roi'] = roi_lane.health()
                 if not roi.active:
                     modules['roi'].update(provider='off', ms=0)
                 if not scene.valid(packet.sequence, time.monotonic()):
                     continue
                 preview_server.publish(packet.image, {
-                    **vars(scene), 'modules': modules, 'resources': resources.sample(),
+                    **vars(scene), 'modules': modules, 'resources': resources.sample(), 'air': interaction,
                     'requested': getattr(stream, 'requested', None), 'age_ms': round(age_ms, 2),
                     'overlays': state.overlays, 'flag': smoking_flag,
                     'state': smoking_status if state.mode == Mode.SMOKING else state.mode.value.upper(),
@@ -837,6 +856,7 @@ def run_preview(
     finally:
         try:
             stream.stop()
+            air.close()
             roi_lane.close()
             resources.close()
             if hasattr(pipeline, 'close'):

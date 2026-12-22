@@ -2,7 +2,7 @@
 
 Sight is a local computer vision workspace for a webcam and a browser. Today you can track faces, select a region to follow, inspect live overlays and save snapshots. Smoking cue detection is optional; a flag is a prompt to review the scene, not proof of smoking.
 
-The goal is to let gestures, object search, spatial views and a local assistant work together on the same scene. See the [roadmap](TODO.md) for planned work and the [phase reports](docs/README.md) for implementation notes, measurements and limitations.
+AIR adds optional hand interaction to the browser. Object search, spatial views and a local assistant are planned. See the [roadmap](TODO.md) and [phase reports](docs/README.md) for measurements and limitations.
 
 Peekaboo was the stepping stone for Sight’s face tracking and live feedback.
 
@@ -22,6 +22,16 @@ Open `http://127.0.0.1:8765/` if the browser doesn’t open automatically. Use `
 4. Choose **Stop camera** before closing the browser. Closing a tab alone does not release the webcam. Press Ctrl+C in the terminal to exit the dashboard.
 
 Python opens the webcam. The browser receives a camera frame paired with its tracking data and draws labels and boxes separately at display resolution. Saved snapshots include annotations. By default, a new flag saves an image automatically. Images and the event log (`smoking_events.jsonl`) stay in `snapshots/` unless you choose another directory. These files, model weights and the virtual environment are excluded from Git by default.
+
+## AIR · Hand interaction
+
+Start the camera, choose a tool under **Live controls → AIR**, then **Apply changes**. Try **Hand landmarks** first. Turn on **Mirror** for a selfie-style view. The mouse still works.
+
+- **Pinch to select:** touch thumb and index at one corner, hold briefly, drag diagonally, then separate the two fingers and hold to start tracking. Spread your whole palm to cancel instead.
+- **Air drawing:** pinch to draw, release to keep the stroke. **Clear ink** erases the drawing.
+- **Two-hand scaling:** pinch with both hands and move the two corners of a new region. Release both to track it.
+
+AIR starts off each session. Mirror and ink affect only the preview, not saved images. On a new install, after installing the base environment, run `python/.venv/bin/python -m pip install -r python/requirements-air.txt` and `python/.venv/bin/python -m python.setup_air`. See [Phase 2](docs/phase-02-air.md) for timing, tests and limitations.
 
 ## Install on a new machine
 

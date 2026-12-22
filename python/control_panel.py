@@ -22,8 +22,10 @@ import yaml
 
 try:
     from .config import PipelineConfig, load_config
+    from .air import MODES as AIR_MODES
 except ImportError:
     from config import PipelineConfig, load_config
+    from air import MODES as AIR_MODES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,6 +94,7 @@ async function saveConfig() {
 function readLiveControls() {
   return {
     mode: $("liveMode").value,
+    air_mode: $('airMode').value,
     smoking_confidence: Number($("liveSmokingConfidence").value),
     overlays: $("overlays").checked,
     smoking_enabled: $("smokingEnabled").checked,
@@ -102,6 +105,8 @@ function readLiveControls() {
   };
 }
 function setLiveControls(data) {
+  $('airMode').value = data.air_mode || 'off';
+  airHint();
   $("liveMode").value = data.mode;
   $("liveSmokingConfidence").value = data.smoking_confidence;
   $("overlays").checked = data.overlays;
@@ -115,6 +120,7 @@ function setLiveControls(data) {
 }
 let liveControlsDirty = false;
 for (const field of [
+  $('airMode'),
   $("liveMode"), $("liveSmokingConfidence"), $("overlays"), $("smokingEnabled"),
   $("smokingPaused"), $("smokingHits"), $("smokingCooldown"), $("snapshotOnFlag"),
 ]) {
@@ -252,7 +258,8 @@ previewCanvas.addEventListener("pointerup", event => {
     return;
   }
   action($("selectRoi"), async () => {
-    await request("/api/control", {roi_selection:[left, top, width, height]});
+    const sourceLeft = $('mirror').checked ? Math.max(0,1-left-width) : left;
+    await request("/api/control", {roi_selection:[sourceLeft, top, Math.min(width,1-sourceLeft), Math.min(height,1-top)]});
     showMessage("ROI selected.");
   });
 });
@@ -304,6 +311,7 @@ def dashboard_page():
     template = (WEB / 'index.html').read_text(encoding='utf-8')
     return (template.replace('/*styles*/', (WEB / 'monitor.css').read_text(encoding='utf-8'))
             .replace('/*monitor*/', (WEB / 'monitor.js').read_text(encoding='utf-8'))
+            .replace('/*air*/', (WEB / 'air.js').read_text(encoding='utf-8'))
             .replace('/*controls*/', CONTROLS))
 
 
@@ -368,12 +376,16 @@ def _normalize_control_command(command: dict[str, Any]) -> dict[str, Any]:
         "mode", "smoking_confidence", "overlays", "save_snapshot", "smoking_enabled",
         "smoking_paused", "smoking_min_hits", "smoking_clear_frames",
         "smoking_reset", "snapshot_on_quit_smoking",
-        "roi_selection", "roi_clear", "target_cycle",
+        "roi_selection", "roi_clear", "target_cycle", "air_mode", "air_clear",
     }
     unknown = set(command) - allowed
     if unknown:
         raise ValueError(f"Unknown live control(s): {', '.join(sorted(unknown))}")
     normalized: dict[str, Any] = {}
+    if 'air_mode' in command:
+        if command['air_mode'] not in AIR_MODES:
+            raise ValueError('Unknown AIR tool')
+        normalized['air_mode'] = command['air_mode']
     if "mode" in command:
         mode = command["mode"]
         if not isinstance(mode, str) or mode not in {"monitor", "face", "smoking"}:
@@ -397,7 +409,7 @@ def _normalize_control_command(command: dict[str, Any]) -> dict[str, Any]:
         normalized["roi_selection"] = values
     for name in (
         "overlays", "save_snapshot", "smoking_enabled", "smoking_paused",
-        "smoking_reset", "snapshot_on_quit_smoking", "roi_clear", "target_cycle",
+        "smoking_reset", "snapshot_on_quit_smoking", "roi_clear", "target_cycle", "air_clear",
     ):
         if name in command:
             if type(command[name]) is not bool:
@@ -525,6 +537,7 @@ class PipelineProcess:
             self._preview_url = None
             self._live_controls = {
                 "mode": config.mode,
+                'air_mode': 'off',
                 "smoking_confidence": config.smoking_confidence,
                 "overlays": True,
                 "smoking_enabled": config.mode == 'smoking',
@@ -576,6 +589,7 @@ class PipelineProcess:
                     "roi_selection",
                     "roi_clear",
                     "target_cycle",
+                    'air_clear',
                 }:
                     self._live_controls[name] = value
 
