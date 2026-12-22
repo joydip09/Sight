@@ -19,7 +19,7 @@ class Scene:
     @classmethod
     def from_packet(cls, packet, boxes, events):
         height, width = packet.image.shape[:2]
-        records = [dict(b, source=b['label'] if b['label'] in ('face', 'roi') else 'smoking')
+        records = [dict(b, source=b.get('source', b['label'] if b['label'] in ('face', 'roi') else 'smoking'))
                    for b in boxes]
         return cls(packet.sequence, packet.captured_at, width, height, records, events)
 

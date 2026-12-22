@@ -6,6 +6,7 @@ The [roadmap](../TODO.md) tracks the plan. Each report records what actually shi
 | --- | --- | --- |
 | 01 | [Foundation](phase-01-foundation.md) | Scene records, module scheduling, monitor profile, diagnostics and baseline |
 | 02 | [AIR](phase-02-air.md) | Hand landmarks, gesture selection, drawing, two-hand scaling and mirror geometry |
+| 03 | [OMNI + SPECTRE](phase-03-omni-spectre.md) | Object search, example prompts, session tracking, labels and vision effects |
 
 ## Adding a phase
 

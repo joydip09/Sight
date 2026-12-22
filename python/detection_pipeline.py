@@ -26,6 +26,9 @@ try:
     from .foundation import Module, Resources, Scene
     from .air import Hands, MODES as AIR_MODES
     from .air_runtime import Air
+    from .omni import Omni
+    from .spectre import Effects
+    from . import omni_controls
     from .config import load_config
     from .event_history import SmokingEventHistory
     from .rendering import (
@@ -43,6 +46,9 @@ except ImportError:  # Allow: python python/detection_pipeline.py
     from foundation import Module, Resources, Scene
     from air import Hands, MODES as AIR_MODES
     from air_runtime import Air
+    from omni import Omni
+    from spectre import Effects
+    import omni_controls
     from config import load_config
     from event_history import SmokingEventHistory
     from rendering import (
@@ -78,6 +84,13 @@ class ControlState:
     target_cycle: bool = False
     air_mode: str = 'off'
     air_clear: bool = False
+    omni_mode: str = 'off'
+    omni_query: str = omni_controls.DEFAULTS['omni_query']
+    spectre: str = 'normal'
+    split: int = 100
+    object_id: str | None = None
+    object_label: str | None = None
+    new_example: bool = False
 
 
 TARGET_OFFSET_CALLBACK_ENABLED = False
@@ -338,10 +351,14 @@ class ControlPanel:
             "snapshot_on_quit_smoking": ("Snapshot on Quit 0/1", self.WINDOW),
         }
         special_controls = {"roi_selection", "roi_clear", "target_cycle", 'air_mode', 'air_clear'}
-        unknown = set(command) - set(trackbars) - special_controls
+        unknown = set(command) - set(trackbars) - special_controls - omni_controls.FIELDS
         if unknown:
             raise ValueError(f"Unknown live control(s): {', '.join(sorted(unknown))}")
+        for name, value in omni_controls.validate(command).items():
+            setattr(self.state, name, value)
         for name, value in command.items():
+            if name in omni_controls.FIELDS:
+                continue
             if name == 'air_mode':
                 if value not in AIR_MODES:
                     raise ValueError('Unknown AIR tool')
@@ -473,6 +490,8 @@ def run_preview(
 
     resources = Resources()
     air = Air(Hands)
+    omni = Omni()
+    effects = Effects()
     pipeline.live = True
     lost = False
     preview_server: WebPreview | None = None
@@ -511,6 +530,8 @@ def run_preview(
                 if last_sequence >= 0 and not lost and time.monotonic() - last_received >= .65:
                     lost = True
                     air.disable()
+                    omni.reset()
+                    effects = Effects()
                     clear_roi()
                     if hasattr(pipeline, 'reset_scene'):
                         pipeline.reset_scene()
@@ -602,6 +623,7 @@ def run_preview(
                     clear_roi()
                     roi_lane.error = str(error)[:160]
 
+            objects = omni.step(packet, state, roi_bbox if roi_status != TrackingStatus.LOST else None, interaction)
             height, width = packet.image.shape[:2]
             target_points: dict[
                 tuple[str, int | str | None],
@@ -732,15 +754,25 @@ def run_preview(
                            'transition': 'started' if s.smoking_flag else 'cleared'} for s, _ in state_changes]
                 if interaction and 'selection' in interaction and roi_status == TrackingStatus.DETECTED:
                     events.append({'source': 'air', 'transition': 'selected', 'id': roi.tracker_id})
+                if omni.selected:
+                    for item in boxes:
+                        item['selected'] = False
+                boxes.extend(objects)
+                preview_image = effects.render(packet.image, state.spectre, boxes, state.split/100)
+                for item in objects:
+                    item.pop('mask', None)
                 scene = Scene.from_packet(packet, boxes, events)
                 modules = pipeline.health() if hasattr(pipeline, 'health') else {}
                 modules['air'] = air.lane.health()
+                modules['omni'] = omni.lane.health()
                 modules['roi'] = roi_lane.health()
                 if not roi.active:
                     modules['roi'].update(provider='off', ms=0)
                 if not scene.valid(packet.sequence, time.monotonic()):
                     continue
-                preview_server.publish(packet.image, {
+                preview_server.publish(preview_image, {
+                    'omni_error': omni.error, 'object_id': omni.selected, 'spectre': state.spectre,
+                    'split': state.split, 'omni_mode': state.omni_mode,
                     **vars(scene), 'modules': modules, 'resources': resources.sample(), 'air': interaction,
                     'requested': getattr(stream, 'requested', None), 'age_ms': round(age_ms, 2),
                     'overlays': state.overlays, 'flag': smoking_flag,
@@ -857,6 +889,7 @@ def run_preview(
         try:
             stream.stop()
             air.close()
+            omni.lane.close()
             roi_lane.close()
             resources.close()
             if hasattr(pipeline, 'close'):

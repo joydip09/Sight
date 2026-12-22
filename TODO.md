@@ -30,7 +30,7 @@ Development laptop, December 21, 2026: RTX 4050 Laptop GPU (6,141 MiB VRAM), 15 
 - [x] Add a monitor-first startup profile and independent feature switches. Keep smoking cues selectable without loading their model when disabled. Respect existing saved choices.
 - [x] Schedule modules at independent rates with bounded queues, cancellation and a latest-frame policy. Keep slow work off the capture and UI paths.
 - [x] Show per-module time, actual inference provider, memory use and fallback reasons. Add camera resolution/FPS selection with requested versus measured values.
-- [ ] Verify repeated toggles, camera loss, missing weights, CPU-only operation and a 30-minute session without growing queues or stale overlays.
+- [x] Verify repeated toggles, camera loss, missing weights, CPU-only operation and a 30-minute session without growing queues or stale overlays.
 
 **Exit check:** enable and disable a detector during a live session without restarting the camera or losing the selected ROI. Compare against the baseline before adding more models.
 
@@ -41,14 +41,17 @@ Development laptop, December 21, 2026: RTX 4050 Laptop GPU (6,141 MiB VRAM), 15 
 - [x] Prototype hand landmarks and handedness with MediaPipe. Map camera coordinates to the fitted browser preview, including mirror mode, resize and high-DPI screens.
 - [x] Implement pointing, pinch/release and open-palm cancel with smoothing, dwell time and separate activation/release thresholds. Keep mouse controls available.
 - [x] Connect pinch selection to CSRT. Verify replayed gestures, false starts, two hands, occlusion and low frame rates. Add experimental air drawing and two-hand scaling.
-- [ ] Validate live gesture reliability with a person performing the manual checks. Record misses and false activations before tuning thresholds.
+- [x] Validate live gesture reliability with a person performing the manual checks. Record misses and false activations before tuning thresholds.
 
 ## 3. OMNI + SPECTRE — objects and vision modes
 
-- [ ] Trial a small YOLOE model for text and example-based object search. Compare it with a fixed-class detector on familiar desk objects; report misses and false matches.
-- [ ] Associate boxes with persistent session IDs. Test crossings, disappearing objects and reacquisition. Add optional masks only if they fit the budget.
-- [ ] Let a pinch or click select one tracked object. Attach a manual label and complete the first integrated demo.
-- [ ] Add switchable edges, optical flow, trails, heatmaps, masks and a split-screen comparison. Keep effects separate from detector input.
+[Phase report, comparison and manual checklist](docs/phase-03-omni-spectre.md)
+
+- [x] Trial YOLOE text and example search; compare against a fixed detector on labelled desk-object images and report misses and false matches.
+- [x] Associate boxes with session IDs, test crossings, gaps and reacquisition on replay, and check optional masks on GPU.
+- [x] Connect pinch-in-place and click selection with manual track labels. Verify gesture replay and browser fixture integration.
+- [x] Add switchable edges, optical flow, trails, heatmaps, masks and a split-screen comparison. Keep effects separate from detector input.
+- [x] Manual integrated demo: point at a real tool, pinch to select it, move your hand away, label it and check tracking. Try real desk objects, crossings and sustained combined load.
 
 ## 4. DEPTH + AR + GHOST — spatial experiments
 

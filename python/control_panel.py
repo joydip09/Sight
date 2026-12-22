@@ -23,9 +23,11 @@ import yaml
 try:
     from .config import PipelineConfig, load_config
     from .air import MODES as AIR_MODES
+    from . import omni_controls
 except ImportError:
     from config import PipelineConfig, load_config
     from air import MODES as AIR_MODES
+    import omni_controls
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,6 +97,8 @@ function readLiveControls() {
   return {
     mode: $("liveMode").value,
     air_mode: $('airMode').value,
+    omni_mode: $('omniMode').value, omni_query: $('omniQuery').value,
+    spectre: $('spectre').value, split: Number($('split').value),
     smoking_confidence: Number($("liveSmokingConfidence").value),
     overlays: $("overlays").checked,
     smoking_enabled: $("smokingEnabled").checked,
@@ -105,6 +109,11 @@ function readLiveControls() {
   };
 }
 function setLiveControls(data) {
+  $('omniMode').value = data.omni_mode || 'off';
+  $('omniQuery').value = data.omni_query ?? 'cup, laptop, mouse, cell phone';
+  $('spectre').value = data.spectre || 'normal';
+  $('split').value = data.split ?? 100;
+  updateTools();
   $('airMode').value = data.air_mode || 'off';
   airHint();
   $("liveMode").value = data.mode;
@@ -121,6 +130,7 @@ function setLiveControls(data) {
 let liveControlsDirty = false;
 for (const field of [
   $('airMode'),
+  $('omniMode'), $('omniQuery'), $('spectre'), $('split'),
   $("liveMode"), $("liveSmokingConfidence"), $("overlays"), $("smokingEnabled"),
   $("smokingPaused"), $("smokingHits"), $("smokingCooldown"), $("snapshotOnFlag"),
 ]) {
@@ -312,6 +322,7 @@ def dashboard_page():
     return (template.replace('/*styles*/', (WEB / 'monitor.css').read_text(encoding='utf-8'))
             .replace('/*monitor*/', (WEB / 'monitor.js').read_text(encoding='utf-8'))
             .replace('/*air*/', (WEB / 'air.js').read_text(encoding='utf-8'))
+            .replace('/*objects*/', (WEB / 'objects.js').read_text(encoding='utf-8'))
             .replace('/*controls*/', CONTROLS))
 
 
@@ -378,10 +389,10 @@ def _normalize_control_command(command: dict[str, Any]) -> dict[str, Any]:
         "smoking_reset", "snapshot_on_quit_smoking",
         "roi_selection", "roi_clear", "target_cycle", "air_mode", "air_clear",
     }
-    unknown = set(command) - allowed
+    unknown = set(command) - allowed - omni_controls.FIELDS
     if unknown:
         raise ValueError(f"Unknown live control(s): {', '.join(sorted(unknown))}")
-    normalized: dict[str, Any] = {}
+    normalized: dict[str, Any] = omni_controls.validate(command)
     if 'air_mode' in command:
         if command['air_mode'] not in AIR_MODES:
             raise ValueError('Unknown AIR tool')
@@ -538,6 +549,7 @@ class PipelineProcess:
             self._live_controls = {
                 "mode": config.mode,
                 'air_mode': 'off',
+                **omni_controls.DEFAULTS,
                 "smoking_confidence": config.smoking_confidence,
                 "overlays": True,
                 "smoking_enabled": config.mode == 'smoking',
@@ -590,6 +602,7 @@ class PipelineProcess:
                     "roi_clear",
                     "target_cycle",
                     'air_clear',
+                    *omni_controls.ACTIONS,
                 }:
                     self._live_controls[name] = value
 

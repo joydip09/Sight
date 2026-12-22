@@ -142,6 +142,8 @@ class Gestures:
                 self.reset()
                 if box[2]*width >= 20 and box[3]*height >= 20:
                     out.update(selection=box, status='Region selected')
+                elif not scale and box[2]*width < 20 and box[3]*height < 20:
+                    out.update(pick=tip, status='Pinch released')
                 else:
                     out['status'] = 'Drag a larger region'
                 return out

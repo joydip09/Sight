@@ -1,0 +1,2 @@
+# Install after the base profile. Tokenizer for YOLOE text prompts.
+clip @ git+https://github.com/ultralytics/CLIP.git@90b7aac257b617c8fe7c17bffe4196b8bc9fd26a

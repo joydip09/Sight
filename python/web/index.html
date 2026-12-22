@@ -43,6 +43,17 @@
       <label>Smoking cues<input id="smokingEnabled" type="checkbox"></label>
      </div>
      <div class="airOptions"><label>AIR · Hand interaction<select id="airMode"><option value="off">Off</option><option value="hands">Hand landmarks</option><option value="select">Pinch to select</option><option value="draw">Air drawing</option><option value="scale">Two-hand scaling</option></select></label><small id="airHint"></small></div>
+     <details class="objects" open><summary>OMNI · Object search</summary>
+      <label>Detector<select id="omniMode"><option value="off">Off</option><option value="fixed">YOLO26 · Fixed classes</option><option value="text">YOLOE · Text search</option><option value="example">YOLOE · Visual example</option></select></label>
+      <label id="queryField" hidden>Object names<input id="omniQuery" maxlength="160" placeholder="cup, laptop, mouse"></label>
+      <button id="useExample" hidden>Use ROI as example</button>
+      <small id="omniStatus"></small>
+      <div id="objectEditor" hidden><label id="chosen" for="alias">Selected object</label><div class="row"><input id="alias" maxlength="40" placeholder="Session label"><button id="renameObject">Label</button><button id="unpick" title="Deselect object" aria-label="Deselect object">×</button></div></div>
+     </details>
+     <details class="objects" open><summary>SPECTRE · Vision view</summary>
+      <label>Effect<select id="spectre"><option value="normal">Original</option><option value="edges">Edges</option><option value="flow">Optical flow</option><option value="heat">Motion heatmap</option><option value="trails">Tracking trails</option><option value="masks">Object masks</option></select></label>
+      <label id="splitField" hidden><span class="row">Effect coverage <output id="coverage"></output></span><input type="range" id="split" min="0" max="100" value="100"></label>
+     </details>
      <div id="cueOptions" hidden>
      <label><span class="row">Confidence threshold <output id="threshold" for="liveSmokingConfidence"></output></span><input type="range" id="liveSmokingConfidence" min="0.01" max="0.99" step="0.01"></label>
      <div class="pair"><label>Required hits<input id="smokingHits" type="number" min="1" max="10" required></label><label>Cooldown (frames)<input id="smokingCooldown" type="number" min="1" max="60" required></label></div>
@@ -84,4 +95,5 @@
 </main><div id="message" role="status"></div>
 <script>/*controls*/
 /*monitor*/
-/*air*/</script></body></html>
+/*air*/
+/*objects*/</script></body></html>

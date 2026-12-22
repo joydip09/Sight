@@ -102,7 +102,7 @@ function drawMarks({width, height, meta}) {
   for (const box of meta.boxes) {
     const [sourceX,y,w,h] = box.bbox;
     const x = $('mirror').checked ? width-sourceX-w : sourceX;
-    const roi = box.label === 'roi';
+    const roi = box.source === 'roi';
     const color = box.status === 'LOST' ? '#ff8787' : box.selected ? '#c0f76e' : roi ? '#83dcff' : box.label === 'face' ? '#f5f9ff' : '#ffc46a';
     const classes = (box.selected ? ' selected' : '') + (roi ? ' roi' : '');
     const outline = part('box'+classes, x, y, color);
@@ -110,7 +110,8 @@ function drawMarks({width, height, meta}) {
     outline.style.height = `${100*h/height}%`;
     part('cross', x+w/2, y+h/2, color);
     const tag = part('tag'+classes, x, y, color);
-    tag.textContent = roi ? `${box.id} · ${box.status}` : `${box.label.replaceAll('_',' ').toUpperCase()} ${box.id} · ${box.confidence.toFixed(2)}`;
+    if (box.source === 'omni') bindObject(outline,tag,box);
+    tag.textContent = roi ? `${box.id} · ${box.status}` : `${box.alias || box.label.replaceAll('_',' ').toUpperCase()} ${box.id} · ${box.confidence.toFixed(2)}`;
     tags.push(tag);
   }
   // Clamp in CSS pixels, not camera pixels. Stack colliding labels if there is room.
@@ -139,6 +140,7 @@ function availability(live) {
   document.querySelectorAll('[data-frame]').forEach(b => b.disabled = !live);
   if (!live) {
     drawAir(null, false);
+    objectStatus(null);
     text('moduleList',running ? 'Waiting for frames' : 'Camera stopped');
     text('memory',''); text('cameraStats','');
     if (roiDrawing) setRoiDrawing(false);
@@ -158,6 +160,7 @@ function display(image,meta) {
   const width = image.naturalWidth, height = image.naturalHeight;
   const resize = !current || current.width !== width || current.height !== height;
   current = {width,height,meta};
+  objectStatus(meta);
   image.id = 'previewImage'; image.alt = 'Live camera';
   $('previewImage').replaceWith(image);
   if (!ready) availability(true);
@@ -224,6 +227,7 @@ function syncMonitor(data) {
   if (!running) {
     liveControlsDirty = false;
     $('airMode').value = 'off'; airHint();
+    $('omniMode').value='off'; $('spectre').value='normal'; updateTools();
     $('liveMode').value = config.mode;
     $('smokingEnabled').checked = config.mode === 'smoking';
     syncFeatures();
