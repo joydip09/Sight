@@ -87,6 +87,7 @@ new ResizeObserver(fitScreen).observe(stage);
 function drawMarks({width, height, meta}) {
   marks.replaceChildren();
   drawAir(meta.air, meta.overlays);
+  drawSpatial(meta.spatial, width, height);
   if (!meta.overlays) return;
   function part(className, x, y, color) {
     const node = document.createElement('div');

@@ -2,7 +2,7 @@
 
 Sight is a local computer vision workspace for a webcam and a browser. Today you can track faces, select a region to follow, inspect live overlays and save snapshots. Smoking cue detection is optional; a flag is a prompt to review the scene, not proof of smoking.
 
-AIR adds hand interaction, OMNI searches for objects, and SPECTRE changes how you see motion and shapes. See the [roadmap](TODO.md) and [phase reports](docs/README.md) for measurements and limitations.
+AIR adds hand interaction, OMNI searches for objects, SPECTRE changes how you see motion and shapes, and experimental spatial tools add relative depth and landmarks. See the [roadmap](TODO.md) and [phase reports](docs/README.md) for measurements and limitations.
 
 Peekaboo was the stepping stone for Sight’s face tracking and live feedback.
 
@@ -40,6 +40,12 @@ Start the camera and open **Live controls**. Under **OMNI**, choose fixed classe
 Click a detection or use AIR **Pinch to select** and release in place inside the box. Enter a name and press **Label**. Labels belong to the current track only. Under **SPECTRE** choose edges, optical flow, motion heatmap, trails or masks. Set coverage to 50% and apply for a split view. Masks need text or example search. These effects change the browser feed, not the detector input or snapshots.
 
 For a fresh install, after the base profile run `python/.venv/bin/python -m pip install -r python/requirements-omni.txt` and `python/.venv/bin/python -m python.setup_omni`. See [Phase 3](docs/phase-03-omni-spectre.md) for model sources, the short comparison and manual checks.
+
+## DEPTH + AR + GHOST
+
+Under **Live controls → DEPTH · AR · GHOST**, choose a relative depth map or point cloud and apply. Depth colours are relative, not measurements. Enable pose or face landmarks separately. To attach a temporary note, first select an OMNI object; the note follows its tracked box and disappears while the object is not detected. The 3D experiment offers a line avatar and a cube; with AIR hand landmarks enabled, pinch to move the cube or pinch with both hands to scale it. These experimental tools are not world-anchored.
+
+For a fresh install, install the AIR requirements as above and run `python/.venv/bin/python -m python.setup_spatial`. See [Phase 4](docs/phase-04-spatial.md) for model sources, performance and outstanding manual checks.
 
 ## Install on a new machine
 

@@ -54,6 +54,15 @@
       <label>Effect<select id="spectre"><option value="normal">Original</option><option value="edges">Edges</option><option value="flow">Optical flow</option><option value="heat">Motion heatmap</option><option value="trails">Tracking trails</option><option value="masks">Object masks</option></select></label>
       <label id="splitField" hidden><span class="row">Effect coverage <output id="coverage"></output></span><input type="range" id="split" min="0" max="100" value="100"></label>
      </details>
+     <details class="objects"><summary>DEPTH · AR · GHOST</summary>
+      <label>Relative depth<select id="depthView"><option value="off">Off</option><option value="depth">Depth map</option><option value="cloud">Point cloud</option></select></label>
+      <small>Relative depth only; not physical distance.</small>
+      <div class="switches"><label>Pose landmarks<input id="poseEnabled" type="checkbox"></label><label>Face landmarks<input id="meshEnabled" type="checkbox"></label></div>
+      <label>3D experiment<select id="scene3d"><option value="off">Off</option><option value="cube">Hand-controlled cube</option><option value="avatar">Pose avatar</option></select></label>
+      <small>Cube: enable AIR hand landmarks, pinch to move; use two pinching hands to scale.</small>
+      <label>Selected object note<input id="anchorText" maxlength="120" placeholder="Temporary note"></label><button id="pinNote" type="button">Pin to selected object</button>
+      <small id="spatialStatus"></small>
+     </details>
      <div id="cueOptions" hidden>
      <label><span class="row">Confidence threshold <output id="threshold" for="liveSmokingConfidence"></output></span><input type="range" id="liveSmokingConfidence" min="0.01" max="0.99" step="0.01"></label>
      <div class="pair"><label>Required hits<input id="smokingHits" type="number" min="1" max="10" required></label><label>Cooldown (frames)<input id="smokingCooldown" type="number" min="1" max="60" required></label></div>
@@ -93,7 +102,10 @@
  </section>
  <footer>Local processing · Stop the camera before closing this tab.</footer>
 </main><div id="message" role="status"></div>
+<script>/*three*/</script>
 <script>/*controls*/
 /*monitor*/
 /*air*/
-/*objects*/</script></body></html>
+/*objects*/
+/*spatial*/
+/*spatial3d*/</script></body></html>

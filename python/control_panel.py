@@ -99,6 +99,7 @@ function readLiveControls() {
     air_mode: $('airMode').value,
     omni_mode: $('omniMode').value, omni_query: $('omniQuery').value,
     spectre: $('spectre').value, split: Number($('split').value),
+    depth_view: $('depthView').value, pose_enabled: $('poseEnabled').checked, mesh_enabled: $('meshEnabled').checked,
     smoking_confidence: Number($("liveSmokingConfidence").value),
     overlays: $("overlays").checked,
     smoking_enabled: $("smokingEnabled").checked,
@@ -113,6 +114,9 @@ function setLiveControls(data) {
   $('omniQuery').value = data.omni_query ?? 'cup, laptop, mouse, cell phone';
   $('spectre').value = data.spectre || 'normal';
   $('split').value = data.split ?? 100;
+  $('depthView').value = data.depth_view || 'off';
+  $('poseEnabled').checked = !!data.pose_enabled;
+  $('meshEnabled').checked = !!data.mesh_enabled;
   updateTools();
   $('airMode').value = data.air_mode || 'off';
   airHint();
@@ -131,6 +135,7 @@ let liveControlsDirty = false;
 for (const field of [
   $('airMode'),
   $('omniMode'), $('omniQuery'), $('spectre'), $('split'),
+  $('depthView'), $('poseEnabled'), $('meshEnabled'),
   $("liveMode"), $("liveSmokingConfidence"), $("overlays"), $("smokingEnabled"),
   $("smokingPaused"), $("smokingHits"), $("smokingCooldown"), $("snapshotOnFlag"),
 ]) {
@@ -323,6 +328,9 @@ def dashboard_page():
             .replace('/*monitor*/', (WEB / 'monitor.js').read_text(encoding='utf-8'))
             .replace('/*air*/', (WEB / 'air.js').read_text(encoding='utf-8'))
             .replace('/*objects*/', (WEB / 'objects.js').read_text(encoding='utf-8'))
+            .replace('/*spatial*/', (WEB / 'spatial.js').read_text(encoding='utf-8'))
+            .replace('/*spatial3d*/', (WEB / 'spatial3d.js').read_text(encoding='utf-8'))
+            .replace('/*three*/', (WEB / 'three.min.js').read_text(encoding='utf-8'))
             .replace('/*controls*/', CONTROLS))
 
 

@@ -28,6 +28,7 @@ try:
     from .air_runtime import Air
     from .omni import Omni
     from .spectre import Effects
+    from .spatial import Spatial
     from . import omni_controls
     from .config import load_config
     from .event_history import SmokingEventHistory
@@ -48,6 +49,7 @@ except ImportError:  # Allow: python python/detection_pipeline.py
     from air_runtime import Air
     from omni import Omni
     from spectre import Effects
+    from spatial import Spatial
     import omni_controls
     from config import load_config
     from event_history import SmokingEventHistory
@@ -91,6 +93,10 @@ class ControlState:
     object_id: str | None = None
     object_label: str | None = None
     new_example: bool = False
+    depth_view: str = 'off'
+    pose_enabled: bool = False
+    mesh_enabled: bool = False
+    anchor_text: str | None = None
 
 
 TARGET_OFFSET_CALLBACK_ENABLED = False
@@ -492,6 +498,7 @@ def run_preview(
     air = Air(Hands)
     omni = Omni()
     effects = Effects()
+    spatial = Spatial()
     pipeline.live = True
     lost = False
     preview_server: WebPreview | None = None
@@ -759,12 +766,23 @@ def run_preview(
                         item['selected'] = False
                 boxes.extend(objects)
                 preview_image = effects.render(packet.image, state.spectre, boxes, state.split/100)
+                spatial_values = spatial.step(packet.image, state.depth_view, state.pose_enabled, state.mesh_enabled)
+                depth = spatial_values.pop('depth', None)
+                cloud = None
+                if depth is not None and state.depth_view == 'depth':
+                    preview_image = cv2.applyColorMap(depth, cv2.COLORMAP_INFERNO)
+                elif depth is not None and state.depth_view == 'cloud':
+                    cloud = cv2.resize(depth, (64, 48), interpolation=cv2.INTER_AREA).tolist()
+                if state.anchor_text is not None:
+                    spatial.anchor.pin(state.anchor_text, boxes)
+                    state.anchor_text = None
                 for item in objects:
                     item.pop('mask', None)
                 scene = Scene.from_packet(packet, boxes, events)
                 modules = pipeline.health() if hasattr(pipeline, 'health') else {}
                 modules['air'] = air.lane.health()
                 modules['omni'] = omni.lane.health()
+                modules.update({key: lane.health() for key, lane in spatial.lanes.items()})
                 modules['roi'] = roi_lane.health()
                 if not roi.active:
                     modules['roi'].update(provider='off', ms=0)
@@ -773,6 +791,8 @@ def run_preview(
                 preview_server.publish(preview_image, {
                     'omni_error': omni.error, 'object_id': omni.selected, 'spectre': state.spectre,
                     'split': state.split, 'omni_mode': state.omni_mode,
+                    'spatial': {**spatial_values, 'cloud': cloud, 'anchor': spatial.anchor.update(boxes),
+                                'errors': dict(spatial.failures)},
                     **vars(scene), 'modules': modules, 'resources': resources.sample(), 'air': interaction,
                     'requested': getattr(stream, 'requested', None), 'age_ms': round(age_ms, 2),
                     'overlays': state.overlays, 'flag': smoking_flag,
@@ -889,6 +909,7 @@ def run_preview(
         try:
             stream.stop()
             air.close()
+            spatial.close()
             omni.lane.close()
             roi_lane.close()
             resources.close()

@@ -55,9 +55,13 @@ Development laptop, December 21, 2026: RTX 4050 Laptop GPU (6,141 MiB VRAM), 15 
 
 ## 4. DEPTH + AR + GHOST — spatial experiments
 
-- [ ] Benchmark Depth Anything V2 Small at a reduced update rate. Start with relative depth; do not display physical measurements without calibration and validation.
-- [ ] Explore point clouds and a Three.js/WebGL layer. Anchor a note to a tracked object or marker and test drift, occlusion and loss of tracking.
-- [ ] Add pose and face landmarks as optional layers. Drive a simple skeleton, then try a hand-controlled 3D object and an avatar. Measure browser GPU use alongside inference.
+[Phase 4 report and manual checklist](docs/phase-04-spatial.md)
+
+- [x] Implement relative Depth Anything V2 Small and run a short synthetic CPU timing check. No physical measurements are shown.
+- [x] Add an experimental point cloud, local Three.js scene and session-only note following an OMNI track.
+- [x] Add optional pose and face landmarks, a line skeleton/avatar and a hand-controlled 3D cube. Verify model inference and browser initialization on fixtures.
+- [ ] Test real-camera depth, note drift, occlusion and track loss; validate hand control and avatar movement with a person.
+- [ ] Measure browser GPU and combined pipeline resources; perform extended stability testing. Consider world or marker anchoring and a rigged face-driven avatar.
 
 ## 5. SENTINEL + MEMORY — events and local recall
 
