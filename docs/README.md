@@ -8,6 +8,7 @@ The [roadmap](../TODO.md) tracks the plan. Each report records what actually shi
 | 02 | [AIR](phase-02-air.md) | Hand landmarks, gesture selection, drawing, two-hand scaling and mirror geometry |
 | 03 | [OMNI + SPECTRE](phase-03-omni-spectre.md) | Object search, example prompts, session tracking, labels and vision effects |
 | 04 | [DEPTH + AR + GHOST](phase-04-spatial.md) | Experimental relative depth, landmarks, tracked notes and a local 3D scene |
+| 05 | [SENTINEL + MEMORY](phase-05-sentinel-memory.md) | In progress: opt-in local event timeline |
 
 ## Adding a phase
 

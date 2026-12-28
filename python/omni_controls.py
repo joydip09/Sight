@@ -2,7 +2,7 @@
 import re
 
 DEFAULTS = dict(omni_mode='off',omni_query='cup, laptop, mouse, cell phone',spectre='normal',split=100,
-                depth_view='off', pose_enabled=False, mesh_enabled=False)
+                depth_view='off', pose_enabled=False, mesh_enabled=False, timeline_enabled=False)
 ACTIONS = {'object_id','object_label','new_example','anchor_text'}
 FIELDS = set(DEFAULTS) | ACTIONS
 
@@ -26,7 +26,7 @@ def validate(command):
         raise ValueError('Select an object first')
     if 'new_example' in values and type(values['new_example']) is not bool:
         raise ValueError('Invalid example control')
-    for key in ('pose_enabled', 'mesh_enabled'):
+    for key in ('pose_enabled', 'mesh_enabled', 'timeline_enabled'):
         if key in values and type(values[key]) is not bool:
             raise ValueError(f'Invalid {key}')
     if 'split' in values and (type(values['split']) is not int or not 0<=values['split']<=100):

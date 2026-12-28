@@ -6,6 +6,7 @@ import argparse
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import sqlite3
 import math
 import os
 from pathlib import Path
@@ -24,10 +25,12 @@ try:
     from .config import PipelineConfig, load_config
     from .air import MODES as AIR_MODES
     from . import omni_controls
+    from .sentinel import read_events as read_timeline
 except ImportError:
     from config import PipelineConfig, load_config
     from air import MODES as AIR_MODES
     import omni_controls
+    from sentinel import read_events as read_timeline
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -100,6 +103,7 @@ function readLiveControls() {
     omni_mode: $('omniMode').value, omni_query: $('omniQuery').value,
     spectre: $('spectre').value, split: Number($('split').value),
     depth_view: $('depthView').value, pose_enabled: $('poseEnabled').checked, mesh_enabled: $('meshEnabled').checked,
+    timeline_enabled: $('timelineEnabled').checked,
     smoking_confidence: Number($("liveSmokingConfidence").value),
     overlays: $("overlays").checked,
     smoking_enabled: $("smokingEnabled").checked,
@@ -117,6 +121,7 @@ function setLiveControls(data) {
   $('depthView').value = data.depth_view || 'off';
   $('poseEnabled').checked = !!data.pose_enabled;
   $('meshEnabled').checked = !!data.mesh_enabled;
+  $('timelineEnabled').checked = !!data.timeline_enabled;
   updateTools();
   $('airMode').value = data.air_mode || 'off';
   airHint();
@@ -136,6 +141,7 @@ for (const field of [
   $('airMode'),
   $('omniMode'), $('omniQuery'), $('spectre'), $('split'),
   $('depthView'), $('poseEnabled'), $('meshEnabled'),
+  $('timelineEnabled'),
   $("liveMode"), $("liveSmokingConfidence"), $("overlays"), $("smokingEnabled"),
   $("smokingPaused"), $("smokingHits"), $("smokingCooldown"), $("snapshotOnFlag"),
 ]) {
@@ -144,6 +150,19 @@ for (const field of [
 }
 function renderStatus(data) {
   syncMonitor(data);
+  const timeline = $('timelineEvents');
+  timeline.replaceChildren();
+  for (const event of (data.timeline || [])) {
+    const item = document.createElement('li');
+    item.textContent = `${event.timestamp} · ${event.evidence} · ${event.source}: ${event.kind} · ${event.subject} · frame ${event.frame_id}`;
+    timeline.append(item);
+  }
+  const writer = current?.meta?.timeline;
+  if (data.timeline_error) $('timelineStatus').textContent = `Read error: ${data.timeline_error}`;
+  else if (writer?.error) $('timelineStatus').textContent = `Write error: ${writer.error}`;
+  else if (writer?.dropped) $('timelineStatus').textContent = `Timeline dropped ${writer.dropped} event(s).`;
+  else if (!data.timeline?.length) $('timelineStatus').textContent = 'No saved SENTINEL events.';
+  else $('timelineStatus').textContent = 'Most recent local events; selection does not prove object identity.';
   $("logs").textContent = data.logs.join("");
   if (data.running) {
     if (!liveControlsDirty && data.live_controls && Object.keys(data.live_controls).length) {
@@ -754,6 +773,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 status = self.server.process_manager.status()
                 status["snapshots"] = self.server.process_manager.snapshots()
                 status["events"] = self.server.process_manager.events()
+                try:
+                    status['timeline'] = read_timeline(self.server.process_manager._snapshot_directory() / 'sentinel-events.sqlite3')
+                    status['timeline_error'] = ''
+                except (sqlite3.Error, OSError) as error:
+                    status['timeline'], status['timeline_error'] = [], str(error)[:160]
                 self._json(200, status)
             elif path.startswith("/media/"):
                 name = unquote(path[len("/media/"):])

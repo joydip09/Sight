@@ -65,6 +65,9 @@ Development laptop, December 21, 2026: RTX 4050 Laptop GPU (6,141 MiB VRAM), 15 
 
 ## 5. SENTINEL + MEMORY — events and local recall
 
+[Phase 5 progress and privacy notes](docs/phase-05-sentinel-memory.md)
+
+- [x] Add an opt-in SQLite timeline for selections and inferred smoking-flag transitions, with explicit evidence labels and synthetic pipeline/browser checks.
 - [ ] Build a shared event timeline with SQLite. Distinguish observed events from inferred ones; loss of tracking alone does not prove an object was removed.
 - [ ] Add polygon zones, dwell rules, cooldowns and a dry-run view. Start with local notifications; require explicit permission for external actions.
 - [ ] Offer opt-in last-seen search with timestamps and optional thumbnails. Add retention limits, a storage meter and deletion of linked images, embeddings and records.

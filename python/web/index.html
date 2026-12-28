@@ -63,6 +63,10 @@
       <label>Selected object note<input id="anchorText" maxlength="120" placeholder="Temporary note"></label><button id="pinNote" type="button">Pin to selected object</button>
       <small id="spatialStatus"></small>
      </details>
+     <details class="objects"><summary>SENTINEL · Event timeline</summary>
+      <label>Record events locally<input id="timelineEnabled" type="checkbox"></label>
+      <small>Off by default. Saves selections and inferred smoking flags; no images. Existing smoking history is separate.</small>
+     </details>
      <div id="cueOptions" hidden>
      <label><span class="row">Confidence threshold <output id="threshold" for="liveSmokingConfidence"></output></span><input type="range" id="liveSmokingConfidence" min="0.01" max="0.99" step="0.01"></label>
      <div class="pair"><label>Required hits<input id="smokingHits" type="number" min="1" max="10" required></label><label>Cooldown (frames)<input id="smokingCooldown" type="number" min="1" max="60" required></label></div>
@@ -98,6 +102,7 @@
  <section class="archive">
   <details open><summary>Snapshots</summary><div id="snapshots"></div></details>
   <details><summary>Event history</summary><ul id="events"></ul></details>
+  <details><summary>SENTINEL timeline</summary><small id="timelineStatus"></small><ul id="timelineEvents"></ul></details>
   <details><summary>Diagnostics</summary><div id="health"></div><pre id="evidence"></pre><pre id="logs"></pre></details>
  </section>
  <footer>Local processing · Stop the camera before closing this tab.</footer>

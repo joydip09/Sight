@@ -7,3 +7,5 @@ models/
 snapshots/
 .pytest_cache/
 .ruff_cache/
+sight-phone
+sentinel-events.sqlite3*

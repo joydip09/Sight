@@ -47,6 +47,10 @@ Under **Live controls → DEPTH · AR · GHOST**, choose a relative depth map or
 
 For a fresh install, install the AIR requirements as above and run `python/.venv/bin/python -m python.setup_spatial`. See [Phase 4](docs/phase-04-spatial.md) for model sources, performance and outstanding manual checks.
 
+## SENTINEL · Event timeline
+
+To record selection actions and inferred smoking-flag transitions, start the camera, enable **SENTINEL → Record events locally**, and apply. Recording starts off each session; review saved entries under **SENTINEL timeline**. The new timeline stores no images, but the existing smoking history and snapshot behavior are separate. See the [Phase 5 report](docs/phase-05-sentinel-memory.md) for storage, privacy and unfinished features.
+
 ## Install on a new machine
 
 Use Python 3.12. From the project directory, create a virtual environment and install **one** runtime profile:

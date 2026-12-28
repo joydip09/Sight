@@ -162,6 +162,9 @@ function display(image,meta) {
   const resize = !current || current.width !== width || current.height !== height;
   current = {width,height,meta};
   objectStatus(meta);
+  if (meta.timeline?.error || meta.timeline?.dropped) {
+    $('timelineStatus').textContent = meta.timeline.error || `Timeline dropped ${meta.timeline.dropped} event(s)`;
+  }
   image.id = 'previewImage'; image.alt = 'Live camera';
   $('previewImage').replaceWith(image);
   if (!ready) availability(true);

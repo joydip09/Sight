@@ -29,6 +29,7 @@ try:
     from .omni import Omni
     from .spectre import Effects
     from .spatial import Spatial
+    from .sentinel import Timeline
     from . import omni_controls
     from .config import load_config
     from .event_history import SmokingEventHistory
@@ -50,6 +51,7 @@ except ImportError:  # Allow: python python/detection_pipeline.py
     from omni import Omni
     from spectre import Effects
     from spatial import Spatial
+    from sentinel import Timeline
     import omni_controls
     from config import load_config
     from event_history import SmokingEventHistory
@@ -97,6 +99,7 @@ class ControlState:
     pose_enabled: bool = False
     mesh_enabled: bool = False
     anchor_text: str | None = None
+    timeline_enabled: bool = False
 
 
 TARGET_OFFSET_CALLBACK_ENABLED = False
@@ -499,6 +502,8 @@ def run_preview(
     omni = Omni()
     effects = Effects()
     spatial = Spatial()
+    timeline = Timeline(snapshot_dir / 'sentinel-events.sqlite3')
+    timeline_selected = None
     pipeline.live = True
     lost = False
     preview_server: WebPreview | None = None
@@ -581,6 +586,7 @@ def run_preview(
             _apply_remote_commands(controls, remote_commands)
             state = controls.read()
             interaction = air.step(packet, state)
+            roi_selection_requested = state.roi_selection is not None
             if state.roi_clear:
                 clear_roi()
                 state.roi_clear = False
@@ -788,7 +794,21 @@ def run_preview(
                     modules['roi'].update(provider='off', ms=0)
                 if not scene.valid(packet.sequence, time.monotonic()):
                     continue
+                if roi_selection_requested and roi_bbox is not None and roi_status != TrackingStatus.LOST:
+                    timeline.record(state.timeline_enabled, 'roi', 'selected', 'observed',
+                                    str(roi.tracker_id), frame_id=packet.sequence)
+                if omni.selected != timeline_selected:
+                    if omni.selected is not None:
+                        timeline.record(state.timeline_enabled, 'omni', 'selected', 'observed',
+                                        str(omni.selected), frame_id=packet.sequence)
+                    timeline_selected = omni.selected
+                for smoking_state, _ in state_changes:
+                    timeline.record(state.timeline_enabled, 'smoking',
+                                    'flag_started' if smoking_state.smoking_flag else 'flag_cleared',
+                                    'inferred', f'face-{smoking_state.face_id}', frame_id=packet.sequence)
                 preview_server.publish(preview_image, {
+                    'timeline': {'enabled': state.timeline_enabled, 'dropped': timeline.dropped,
+                                 'error': timeline.error},
                     'omni_error': omni.error, 'object_id': omni.selected, 'spectre': state.spectre,
                     'split': state.split, 'omni_mode': state.omni_mode,
                     'spatial': {**spatial_values, 'cloud': cloud, 'anchor': spatial.anchor.update(boxes),
@@ -910,6 +930,7 @@ def run_preview(
             stream.stop()
             air.close()
             spatial.close()
+            timeline.close()
             omni.lane.close()
             roi_lane.close()
             resources.close()
