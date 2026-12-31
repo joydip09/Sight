@@ -6,6 +6,10 @@ AIR adds hand interaction, OMNI searches for objects, SPECTRE changes how you se
 
 Peekaboo was the stepping stone for Sight’s face tracking and live feedback.
 
+![Sight dashboard showing the live controls and a tracked region on an illustrated demo input](docs/images/dashboard.png)
+
+*Sight dashboard with a tracked region. The camera image is an illustrated demo input, not a live photograph.*
+
 ## Start the monitor
 
 From the project directory, with the Python environment and models in place:
